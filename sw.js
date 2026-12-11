@@ -1,14 +1,14 @@
 /* Anitché — service worker : fonctionne hors ligne et se met à jour tout seul */
-const CACHE = 'anitche-v1.3.1';
+const CACHE = 'anitche-v1.3.2';
 const ASSETS = [
   './',
   './index.html',
   './tailwind.css',
   './manifest.webmanifest',
-  './icons/apple-touch-icon.png',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/icon-maskable-512.png'
+  './apple-touch-icon.png',
+  './icon-192.png',
+  './icon-512.png',
+  './icon-maskable-512.png'
 ];
 
 self.addEventListener('install', (event) => {

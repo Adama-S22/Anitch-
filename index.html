@@ -110,7 +110,7 @@
             <div class="flex items-center gap-2">
               <h1 class="font-bold text-base tracking-tight text-white leading-none">Anitché</h1>
               <button onclick="switchView('versions')" id="sidebarVersionBadge" title="Ouvrir la bibliothèque des versions" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-500/40 text-indigo-300 hover:bg-indigo-500/35 transition">
-                v1.5
+                v1.6
               </button>
             </div>
             <p class="text-xs text-zinc-400 mt-1">Éloquence &amp; Répartie</p>
@@ -199,7 +199,7 @@
               <span>⚡ SALLE D'ENTRAÎNEMENT VOCAL</span>
             </div>
             <button onclick="switchView('versions')" id="homeActiveVersionPill" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold hover:bg-emerald-500/25 transition">
-              <span>🗂️ Version active : v1.5</span>
+              <span>🗂️ Version active : v1.6</span>
             </button>
           </div>
           <h2 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
@@ -394,8 +394,11 @@
           <p id="summaryTranscriptText" class="text-xs sm:text-sm text-zinc-300 leading-relaxed max-h-48 overflow-y-auto"></p>
         </div>
 
-        <!-- Auto-évaluation sur 3 critères -->
-        <div class="space-y-4">
+        <!-- Analyse par l'IA (Gemini) -->
+        <div id="aiReportBox" class="hidden"></div>
+
+        <!-- Auto-évaluation (secours quand l'IA n'est pas disponible) -->
+        <div id="selfEvalBox" class="space-y-4">
           <h3 class="text-sm font-bold text-white">Auto-évaluation rapide</h3>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div class="p-3.5 rounded-2xl bg-card border border-borderSubtle">
@@ -763,6 +766,27 @@
               </button>
             </div>
           </div>
+        </div>
+
+        <!-- Analyse IA (Gemini) -->
+        <div class="glass-panel rounded-3xl p-6 space-y-4 md:col-span-2">
+          <div>
+            <h3 class="text-lg font-bold text-white">🤖 Analyse par IA (Gemini)</h3>
+            <p class="text-xs text-zinc-400 mt-1 leading-relaxed">
+              Après chaque séance, Gemini écoute ton enregistrement, te donne une note sur 10, tes erreurs et des conseils.
+              Crée une clé gratuite sur <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="text-indigo-300 underline">aistudio.google.com/apikey</a>, puis colle-la ici.
+              Elle reste sur cet appareil et n'est jamais incluse dans les exports. L'audio de chaque séance est envoyé à Google pour l'analyse.
+            </p>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="geminiKeyInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Clé API Gemini (commence souvent par AIza…)" oninput="this.dataset.masked=''" class="flex-1 rounded-xl bg-card border border-borderSubtle px-3.5 py-2.5 text-sm text-white font-mono placeholder-zinc-500 focus:outline-none focus:border-indigo-500" />
+            <div class="flex gap-2">
+              <button onclick="saveGeminiKey()" class="px-4 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-semibold">Enregistrer</button>
+              <button onclick="testGeminiKey()" class="px-4 py-2.5 rounded-xl bg-card hover:bg-cardHover border border-borderSubtle text-zinc-200 text-xs font-semibold">Tester</button>
+              <button onclick="removeGeminiKey()" class="px-4 py-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-semibold">Supprimer</button>
+            </div>
+          </div>
+          <div id="geminiStatus" class="text-xs"></div>
         </div>
 
         <!-- Sauvegarde & Réinitialisation -->
@@ -2446,7 +2470,7 @@
       customTopics: [], // { id, mode, difficulty, text, hint, category }
       completedTrailSteps: [],
       history: [], // { id, date, mode, topic, difficulty, durationSec, ratings, notes, extraInfo }
-      activeVersionId: 'ver-v1-5',
+      activeVersionId: 'ver-v1-6',
       versions: [],
       topicSeen: {}
     };
@@ -2599,6 +2623,29 @@
       };
     }
 
+    const V16_CHANGELOG = [
+      'Analyse par IA (Gemini) : l’IA écoute chaque séance et donne une note sur 10, 4 critères, tes erreurs citées, 3 conseils et un point fort',
+      'L’IA suit ta progression à partir de tes 5 dernières analyses',
+      'Auto-évaluation gardée en secours ; séances « à analyser » relançables depuis l’historique',
+      'Shadowing : nouveaux modes Simultané (parler avec la voix, mots surlignés) et Téléprompteur (texte qui défile)',
+      'Enregistrement de la voix toujours actif'
+    ];
+
+    function buildBuiltinV16Version(snapshot) {
+      return {
+        id: 'ver-v1-6',
+        tag: 'v1.6',
+        name: 'Coach IA & défilement',
+        status: 'active',
+        locked: true,
+        createdAt: '2026-12-12T21:00:00.000Z',
+        changelog: [...V16_CHANGELOG],
+        modules: ['Shadowing', 'Débat', 'Interview', 'Zero Filler', 'Parcours', 'Progression', 'FR / EN', 'Coach IA'],
+        snapshot: snapshot || JSON.parse(JSON.stringify(buildBaselineV1Version().snapshot)),
+        htmlArchive: null
+      };
+    }
+
     function buildBuiltinVersions() {
       const v10 = buildBaselineV1Version();
       v10.status = 'archived';
@@ -2610,7 +2657,9 @@
       v13.status = 'archived';
       const v14 = buildBuiltinV14Version();
       v14.status = 'archived';
-      return [buildBuiltinV15Version(), v14, v13, v12, v11, v10];
+      const v15 = buildBuiltinV15Version();
+      v15.status = 'archived';
+      return [buildBuiltinV16Version(), v15, v14, v13, v12, v11, v10];
     }
 
     let appState = loadState();
@@ -2673,7 +2722,7 @@
         if (!raw) {
           const fresh = JSON.parse(JSON.stringify(defaultState));
           fresh.versions = buildBuiltinVersions();
-          fresh.activeVersionId = 'ver-v1-5';
+          fresh.activeVersionId = 'ver-v1-6';
           return fresh;
         }
         const parsed = JSON.parse(raw);
@@ -2691,7 +2740,8 @@
         const needsV13 = !versions.some(v => v.id === 'ver-v1-3');
         const needsV14 = !versions.some(v => v.id === 'ver-v1-4');
         const needsV15 = !versions.some(v => v.id === 'ver-v1-5');
-        if (needsV11 || needsV12 || needsV13 || needsV14 || needsV15) {
+        const needsV16 = !versions.some(v => v.id === 'ver-v1-6');
+        if (needsV11 || needsV12 || needsV13 || needsV14 || needsV15 || needsV16) {
           const migrationSnapshot = {
             settings: { ...defaultState.settings, ...(parsed.settings || {}) },
             fillerWords: Array.isArray(parsed.fillerWords) ? [...parsed.fillerWords] : [...DEFAULT_FILLERS],
@@ -2722,8 +2772,13 @@
             v14.status = 'archived';
             versions.unshift(v14);
           }
-          if (needsV15) versions.unshift(buildBuiltinV15Version(migrationSnapshot));
-          activeId = 'ver-v1-5';
+          if (needsV15) {
+            const v15 = buildBuiltinV15Version(JSON.parse(JSON.stringify(migrationSnapshot)));
+            v15.status = 'archived';
+            versions.unshift(v15);
+          }
+          if (needsV16) versions.unshift(buildBuiltinV16Version(migrationSnapshot));
+          activeId = 'ver-v1-6';
         }
 
         return {
@@ -2747,7 +2802,7 @@
 
     function saveState() {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState, (k, v) => (k && k[0] === '_' ? undefined : v)));
         updateVersionBadgesUI();
       } catch (e) {
         showToast("Impossible de sauvegarder localement (quota dépassé).", "error");
@@ -2931,6 +2986,8 @@
       interviewCategory: 'Toutes',
       shadowingCategory: 'Toutes',
       debateCategory: 'Tous',
+      shadowMode: 'phrase',      // phrase | simultane | prompteur
+      shadowPrompterWpm: 140,    // vitesse du téléprompteur (mots/min)
       shadowRepeat: 'auto',      // 'auto' ou nombre de secondes pour répéter chaque phrase
       shadowModelVoice: true,    // la voix lit la phrase avant votre tour
       shadowShowNext: true,      // aperçu de la phrase suivante
@@ -3055,7 +3112,40 @@
               `).join('')}
             </div>
           </div>
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
+          <div class="pt-4">
+            <label class="block text-xs font-semibold text-zinc-300 mb-2">Mode de défilement</label>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              ${[
+                { v: 'phrase', t: '🔁 Phrase par phrase', d: 'La voix lit, puis tu répètes' },
+                { v: 'simultane', t: '🗣️ Simultané', d: 'Tu parles en même temps que la voix' },
+                { v: 'prompteur', t: '📜 Téléprompteur', d: 'Le texte défile, tu lis à voix haute' }
+              ].map(o => `
+                <button type="button" onclick="configState.shadowMode='${o.v}'; renderSessionConfigPanel();" class="p-3 rounded-xl text-left border transition ${
+                  configState.shadowMode === o.v
+                    ? 'bg-indigo-500/20 border-indigo-500'
+                    : 'bg-card border-borderSubtle hover:bg-cardHover'
+                }">
+                  <span class="block text-xs font-bold text-white">${o.t}</span>
+                  <span class="block text-[11px] text-zinc-400 mt-0.5">${o.d}</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+          ${configState.shadowMode === 'prompteur' ? `
+          <div class="pt-4">
+            <label class="block text-xs font-semibold text-zinc-300 mb-2">Vitesse du téléprompteur</label>
+            <div class="grid grid-cols-4 gap-1.5 max-w-md">
+              ${[110, 130, 150, 170].map(v => `
+                <button type="button" onclick="configState.shadowPrompterWpm=${v}; renderSessionConfigPanel();" class="py-2 rounded-xl text-xs font-semibold border transition ${
+                  configState.shadowPrompterWpm === v
+                    ? 'bg-indigo-500/20 border-indigo-500 text-indigo-200'
+                    : 'bg-card border-borderSubtle text-zinc-400 hover:text-white'
+                }">${v} mots/min</button>
+              `).join('')}
+            </div>
+            <p class="text-[11px] text-zinc-500 mt-1.5">Débit naturel à l'oral : environ 130 à 150 mots par minute.</p>
+          </div>` : ''}
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 ${configState.shadowMode === 'phrase' ? '' : 'hidden'}">
             <div>
               <label class="block text-xs font-semibold text-zinc-300 mb-2">Temps pour répéter chaque phrase</label>
               <div class="grid grid-cols-4 gap-1.5">
@@ -3163,12 +3253,9 @@
 
         <!-- Option Enregistrement Micro + Bouton Lancement -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-4 border-t border-borderSubtle">
-          <label class="inline-flex items-center gap-3 cursor-pointer select-none">
-            <input type="checkbox" ${configState.recordAudio ? 'checked' : ''} onchange="configState.recordAudio=this.checked" class="w-4 h-4 accent-rose-500 rounded cursor-pointer" />
-            <span class="text-xs sm:text-sm text-zinc-300">
-              🎙️ <strong class="text-white">Enregistrer ma voix</strong> pendant la session (réécoute immédiate à la fin)
-            </span>
-          </label>
+          <span class="text-xs sm:text-sm text-zinc-300">
+            🎙️ <strong class="text-white">Ta voix est enregistrée</strong> ${getGeminiKey() ? 'et analysée par l’IA à la fin de la séance' : '— ajoute une clé Gemini dans Paramètres pour l’analyse IA'}
+          </span>
 
           <button type="button" onclick="launchConfiguredSession()" class="px-7 py-3.5 rounded-2xl bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 text-white font-bold text-sm shadow-lg shadow-indigo-500/25 transition transform active:scale-[0.98]">
             ▶ Commencer l'entraînement
@@ -3480,6 +3567,9 @@
         trailStepId: configState.trailStepId,
         transcript: '',
         interimTranscript: '',
+        shadowLog: [],
+        followUpsAsked: [],
+        sideChanges: 0,
         wordCount: 0,
         payload
       };
@@ -3585,7 +3675,9 @@
         phaseLabel.className = 'text-xs font-extrabold uppercase tracking-[0.2em] text-amber-400';
       } else {
         phaseLabel.textContent = mode === 'shadowing'
-          ? (payload.linePhase === 'listen' ? '🔊 ÉCOUTEZ LA PHRASE' : '🎙️ À VOUS — RÉPÉTEZ')
+          ? (payload.linePhase === 'simul' ? '🗣️ PARLEZ EN MÊME TEMPS QUE LA VOIX'
+            : payload.linePhase === 'prompteur' ? '📜 LISEZ À VOIX HAUTE'
+            : payload.linePhase === 'listen' ? '🔊 ÉCOUTEZ LA PHRASE' : '🎙️ À VOUS — RÉPÉTEZ')
           : 'PRISE DE PAROLE EN COURS — À VOUS';
         phaseLabel.className = 'text-xs font-extrabold uppercase tracking-[0.2em] text-emerald-400';
       }
@@ -3621,7 +3713,11 @@
 
       // Sujet principal (masquable en Shadowing pour écoute pure)
       const titleEl = document.getElementById('sessionPromptTitle');
-      if (mode === 'shadowing' && phase === 'SPEAK') {
+      const scrolling = mode === 'shadowing' && phase === 'SPEAK' && (payload.linePhase === 'simul' || payload.linePhase === 'prompteur');
+      if (scrolling) {
+        titleEl.textContent = payload.title;
+        document.getElementById('sessionPromptSubtitle').textContent = payload.source;
+      } else if (mode === 'shadowing' && phase === 'SPEAK') {
         const line = payload.lines[payload.lineIndex] || { t: '' };
         const hidden = payload.transcriptMode === 'listen-first' && payload.linePhase === 'listen';
         const speaker = line.s ? `<span class="block text-xs font-bold uppercase tracking-wider text-violet-300 mb-1">${escapeHtml(line.s)}</span>` : '';
@@ -3645,6 +3741,44 @@
             ${payload.lines.map((l, i) => `
               <p class="text-sm text-zinc-200 leading-relaxed"><span class="text-zinc-500 tabular-nums mr-1.5">${i + 1}.</span>${l.s ? `<strong class="text-violet-300">${escapeHtml(l.s)} :</strong> ` : ''}${escapeHtml(l.t)}</p>
             `).join('')}
+          </div>
+        `;
+      } else if (scrolling) {
+        const isSimul = payload.linePhase === 'simul';
+        const pct = !isSimul && payload.repeatMs ? Math.max(0, (payload.lineRemainingMs / payload.repeatMs) * 100) : 100;
+        widgetHtml = `
+          <div class="p-4 rounded-2xl bg-card border border-borderSubtle space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span class="text-zinc-400">Phrase <strong class="text-white">${payload.lineIndex + 1}</strong> / ${payload.lines.length} · Extrait ${payload.scriptsDone + 1}</span>
+              <span class="px-2.5 py-1 rounded-lg font-bold ${isSimul ? 'bg-indigo-500/20 text-indigo-300' : 'bg-emerald-500/20 text-emerald-300'}">${isSimul ? '🗣️ Simultané' : `📜 ${configState.shadowPrompterWpm} mots/min`}</span>
+            </div>
+            ${!isSimul ? `<div class="w-full h-1.5 bg-obsidian rounded-full overflow-hidden"><div id="lineProgressBar" class="h-full rounded-full bg-emerald-400" style="width:${pct}%"></div></div>` : ''}
+            <div id="scrollTextBox" class="relative max-h-72 overflow-y-auto text-left space-y-3 py-2 scroll-smooth">
+              ${payload.lines.map((l, i) => {
+                const cur = i === payload.lineIndex;
+                const cls = cur ? 'text-white text-lg sm:text-xl font-bold' : (i < payload.lineIndex ? 'text-zinc-600 text-sm' : 'text-zinc-400 text-sm');
+                const words = String(l.t).split(/(\s+)/).map((w, j) => (/\s+/.test(w) ? w : `<span data-w="${j}" class="transition-colors">${escapeHtml(w)}</span>`)).join('');
+                return `<p id="scrollLine-${i}" class="leading-relaxed transition-all ${cls}">${l.s ? `<span class="block text-[11px] font-bold uppercase tracking-wider text-violet-300">${escapeHtml(l.s)}</span>` : ''}${cur ? words : escapeHtml(l.t)}</p>`;
+              }).join('')}
+            </div>
+            ${(payload.lines[payload.lineIndex] || {}).f ? `<p class="text-xs text-amber-200/90">🎯 ${escapeHtml(payload.lines[payload.lineIndex].f)}</p>` : ''}
+            <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <button type="button" onclick="advanceShadowLine(-1)" class="px-3 py-2 rounded-xl bg-surface border border-borderSubtle text-xs font-semibold text-zinc-300 hover:text-white">⏮ Précédente</button>
+              <button type="button" onclick="replayShadowLine()" class="px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-bold">🔁 Reprendre la phrase</button>
+              <button type="button" onclick="advanceShadowLine(1)" class="px-3 py-2 rounded-xl bg-surface border border-borderSubtle text-xs font-semibold text-zinc-300 hover:text-white">Suivante ⏭</button>
+            </div>
+            <div class="flex items-center justify-center gap-1.5">
+              <span class="text-[11px] text-zinc-400 mr-1">Vitesse :</span>
+              ${isSimul
+                ? [0.75, 0.9, 1.0, 1.15].map(sp => `
+                  <button type="button" onclick="setShadowingSpeed(${sp})" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
+                    payload.speechRate === sp ? 'bg-indigo-500/30 text-indigo-200 border border-indigo-500/50' : 'bg-surface text-zinc-400 hover:text-white'
+                  }">${sp}x</button>`).join('')
+                : [110, 130, 150, 170].map(v => `
+                  <button type="button" onclick="setPrompterSpeed(${v})" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
+                    configState.shadowPrompterWpm === v ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-500/50' : 'bg-surface text-zinc-400 hover:text-white'
+                  }">${v}</button>`).join('')}
+            </div>
           </div>
         `;
       } else if (mode === 'shadowing') {
@@ -3741,6 +3875,9 @@
       }
 
       widget.innerHTML = widgetHtml;
+      const scrollBox = document.getElementById('scrollTextBox');
+      const curLine = document.getElementById(`scrollLine-${payload.lineIndex}`);
+      if (scrollBox && curLine) scrollBox.scrollTop = Math.max(0, curLine.offsetTop - scrollBox.clientHeight / 2 + curLine.clientHeight / 2);
 
       // Boutons de contrôle en bas de carte
       const controls = document.getElementById('sessionControls');
@@ -3811,7 +3948,7 @@
       } else {
         if (mediaRecorder && mediaRecorder.state === 'paused') mediaRecorder.resume();
         if (shouldUseRecognition()) startSpeechRecognition();
-        if (activeSession.mode === 'shadowing' && activeSession.payload.linePhase === 'listen') {
+        if (activeSession.mode === 'shadowing' && (activeSession.payload.linePhase === 'listen' || activeSession.payload.linePhase === 'simul')) {
           startShadowLine(activeSession.payload.lineIndex);
           return;
         }
@@ -3828,6 +3965,7 @@
     function switchDebateSide() {
       if (!activeSession || activeSession.mode !== 'debate') return;
       activeSession.payload.side = activeSession.payload.side === 'POUR' ? 'CONTRE' : 'POUR';
+      activeSession.sideChanges = (activeSession.sideChanges || 0) + 1;
       showToast(`Changement de camp ! Défendez maintenant : ${activeSession.payload.side}`, 'warning');
       renderActiveSessionUI();
     }
@@ -3837,6 +3975,7 @@
       const list = activeSession.payload.followUps;
       activeSession.payload.currentFollowUpIndex = (activeSession.payload.currentFollowUpIndex + 1) % list.length;
       activeSession.payload.followUpsShown = (activeSession.payload.followUpsShown || 0) + 1;
+      activeSession.followUpsAsked.push(list[activeSession.payload.currentFollowUpIndex]);
       showToast("Nouvelle relance affichée ! Adaptez votre réponse.", 'info');
       renderActiveSessionUI();
     }
@@ -3917,7 +4056,7 @@
     }
 
     // Une voix différente par personnage quand le navigateur en propose plusieurs
-    function speakShadowLine(line, onDone) {
+    function speakShadowLine(line, onDone, onBoundary = null) {
       const p = activeSession.payload;
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(line.t);
@@ -3935,6 +4074,7 @@
       }
       u.onend = onDone;
       u.onerror = onDone;
+      if (onBoundary) u.onboundary = onBoundary;
       window.speechSynthesis.speak(u);
     }
 
@@ -3946,6 +4086,47 @@
       p.repeatMs = computeRepeatMs(line, p.speechRate);
       p.listenToken = (p.listenToken || 0) + 1;
       const token = p.listenToken;
+      // Texte modèle envoyé à l'IA pour juger la fidélité
+      const log = activeSession.shadowLog || (activeSession.shadowLog = []);
+      if (log[log.length - 1] !== line.t) log.push(line.t);
+
+      const scrollMode = configState.shadowMode || 'phrase';
+      if (scrollMode === 'simultane' && window.speechSynthesis) {
+        // Simultané : la voix lit sans pause, les mots s'allument, on enchaîne la phrase suivante
+        p.linePhase = 'simul';
+        p.listenDeadline = Date.now() + estimateSpeechMs(line.t, p.speechRate) * 2 + 3000;
+        renderActiveSessionUI();
+        const starts = [];
+        String(line.t).replace(/\S+/g, (w, off) => { starts.push(off); return w; });
+        const lineStart = Date.now();
+        const minDur = estimateSpeechMs(line.t, p.speechRate) * 0.6; // si la voix est muette ou coupée, on laisse le temps de lire
+        speakShadowLine(line, () => {
+          if (activeSession && activeSession.payload === p && p.listenToken === token && !activeSession.paused) {
+            setTimeout(() => {
+              if (activeSession && activeSession.payload === p && p.listenToken === token && !activeSession.paused) advanceShadowLine(1);
+            }, Math.max(200, minDur - (Date.now() - lineStart)));
+          }
+        }, (ev) => {
+          if (p.listenToken !== token || typeof ev.charIndex !== 'number') return;
+          let wi = 0;
+          while (wi + 1 < starts.length && starts[wi + 1] <= ev.charIndex) wi++;
+          const lineEl = document.getElementById(`scrollLine-${p.lineIndex}`);
+          if (!lineEl) return;
+          lineEl.querySelectorAll('span[data-w]').forEach((el, k) => {
+            el.classList.toggle('text-indigo-300', k === wi);
+            el.classList.toggle('text-zinc-500', k > wi);
+          });
+        });
+        return;
+      }
+      if (scrollMode === 'prompteur' || scrollMode === 'simultane') {
+        // Téléprompteur : pas de voix, chaque phrase reste à l'écran le temps de la lire au débit choisi
+        p.linePhase = 'prompteur';
+        p.repeatMs = Math.max(1800, Math.round(countWords(line.t) / (configState.shadowPrompterWpm || 140) * 60000) + 500);
+        p.lineRemainingMs = p.repeatMs;
+        renderActiveSessionUI();
+        return;
+      }
       if (configState.shadowModelVoice !== false && window.speechSynthesis) {
         p.linePhase = 'listen';
         p.listenDeadline = Date.now() + estimateSpeechMs(line.t, p.speechRate) * 2 + 2500; // filet de sécurité
@@ -4019,7 +4200,11 @@
         beginShadowRepeat();
         return;
       }
-      if (p.linePhase !== 'repeat') return;
+      if (p.linePhase === 'simul') {
+        if (p.listenDeadline && Date.now() > p.listenDeadline) advanceShadowLine(1);
+        return;
+      }
+      if (p.linePhase !== 'repeat' && p.linePhase !== 'prompteur') return;
       p.lineRemainingMs -= 100;
       const bar = document.getElementById('lineProgressBar');
       const lbl = document.getElementById('lineCountdown');
@@ -4041,6 +4226,11 @@
     }
 
     function speakShadowingText() { replayShadowLine(); }
+
+    function setPrompterSpeed(wpm) {
+      configState.shadowPrompterWpm = wpm;
+      if (activeSession && activeSession.mode === 'shadowing' && activeSession.phase === 'SPEAK') startShadowLine(activeSession.payload.lineIndex);
+    }
 
     function setShadowingSpeed(speed) {
       if (!activeSession || activeSession.mode !== 'shadowing') return;
@@ -4068,15 +4258,19 @@
         const chunks = [];
         const recorder = new MediaRecorder(stream);
         mediaRecorder = recorder;
+        // Promesse résolue avec l'audio à la fin (utilisée par l'analyse IA)
+        activeSession.recordingPromise = new Promise(res => { recorder._resolve = res; });
         recorder.ondataavailable = (e) => {
           if (e.data.size > 0) chunks.push(e.data);
         };
         recorder.onstop = () => {
           stream.getTracks().forEach(t => t.stop());
-          if (recorder._discard) return; // session abandonnée : on jette l'audio
+          if (recorder._discard) { recorder._resolve && recorder._resolve(null); return; } // session abandonnée : on jette l'audio
+          if (!chunks.length) { recorder._resolve && recorder._resolve(null); return; }
           if (chunks.length > 0) {
             const mime = recorder.mimeType || 'audio/webm';
             const blob = new Blob(chunks, { type: mime });
+            recorder._resolve && recorder._resolve(blob);
             if (recordedAudioUrl) URL.revokeObjectURL(recordedAudioUrl);
             recordedAudioUrl = URL.createObjectURL(blob);
             const player = document.getElementById('summaryAudioPlayer');
@@ -4308,6 +4502,28 @@
 
       renderStarRatings();
 
+      // Analyse IA : on attend l'audio (quelques instants), puis Gemini écoute la séance
+      const draft = currentSummaryDraft;
+      draft.aiContext = buildAiContext(activeSession);
+      const recP = activeSession.recordingPromise || null;
+      document.getElementById('aiReportBox').classList.add('hidden');
+      if (getGeminiKey() && recP) {
+        setSelfEvalVisible(false);
+        renderAiBox(`<div class="flex items-center gap-3 text-sm text-violet-200"><span class="inline-block w-4 h-4 rounded-full border-2 border-violet-300 border-t-transparent animate-spin"></span>Préparation de l'enregistrement…</div>`, 'ai');
+      } else {
+        setSelfEvalVisible(true);
+      }
+      (async () => {
+        const blob = recP ? await Promise.race([recP, new Promise(r => setTimeout(() => r(null), 6000))]) : null;
+        draft._audio = blob;
+        if (draft._saved && blob) {
+          // Séance déjà enregistrée : on garde l'audio pour l'analyse
+          draft.pendingAnalysis = true;
+          audioPut(draft.id, blob).catch(() => {});
+        }
+        runSummaryAnalysis();
+      })();
+
       document.querySelectorAll('.view-section').forEach(sec => sec.classList.add('hidden'));
       document.getElementById('view-summary').classList.remove('hidden');
       window.scrollTo(0, 0);
@@ -4334,8 +4550,17 @@
 
     function saveCurrentSessionSummary() {
       if (!currentSummaryDraft) return;
-      currentSummaryDraft.notes = document.getElementById('summaryNotes').value.trim();
-      appState.history.unshift(currentSummaryDraft);
+      const draft = currentSummaryDraft;
+      draft.notes = document.getElementById('summaryNotes').value.trim();
+      draft._saved = true;
+      if (!draft.ai && draft._audio) {
+        // Pas encore analysée : on garde l'audio sur l'appareil pour l'analyser plus tard
+        draft.pendingAnalysis = true;
+        audioPut(draft.id, draft._audio).catch(() => {});
+      } else if (!draft.ai) {
+        delete draft.aiContext;
+      }
+      appState.history.unshift(draft);
 
       if (currentSummaryDraft.trailStepId && !appState.completedTrailSteps.includes(currentSummaryDraft.trailStepId)) {
         appState.completedTrailSteps.push(currentSummaryDraft.trailStepId);
@@ -4346,6 +4571,451 @@
       showToast("Session enregistrée dans votre progression !", "success");
       currentSummaryDraft = null;
       switchView('progress');
+    }
+
+    /* =========================================================================
+       15. ANALYSE PAR IA (GEMINI) — l'IA écoute l'enregistrement et note la séance
+       La clé API reste sur l'appareil (localStorage), jamais dans les exports.
+       ========================================================================= */
+
+    const GEMINI_KEY_STORAGE = 'anitche_gemini_key';
+    const GEMINI_MODEL_STORAGE = 'anitche_gemini_model';
+    const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+
+    function getGeminiKey() { try { return localStorage.getItem(GEMINI_KEY_STORAGE) || ''; } catch (e) { return ''; } }
+    function setGeminiKey(k) { try { k ? localStorage.setItem(GEMINI_KEY_STORAGE, k) : localStorage.removeItem(GEMINI_KEY_STORAGE); } catch (e) {} }
+    function getGeminiModel() { try { return localStorage.getItem(GEMINI_MODEL_STORAGE) || ''; } catch (e) { return ''; } }
+    function setGeminiModel(m) { try { m ? localStorage.setItem(GEMINI_MODEL_STORAGE, m) : localStorage.removeItem(GEMINI_MODEL_STORAGE); } catch (e) {} }
+
+    /* ----- Stockage local des enregistrements en attente d'analyse (IndexedDB) ----- */
+    function audioDb() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open('anitche-audio', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('audio');
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    async function audioStore(mode, fn) {
+      const db = await audioDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('audio', mode);
+        const req = fn(tx.objectStore('audio'));
+        tx.oncomplete = () => resolve(req ? req.result : undefined);
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+    const audioPut = (id, blob) => audioStore('readwrite', s => s.put(blob, id));
+    const audioGet = (id) => audioStore('readonly', s => s.get(id));
+    const audioDelete = (id) => audioStore('readwrite', s => s.delete(id)).catch(() => {});
+
+    class GeminiError extends Error {
+      constructor(message, kind) { super(message); this.kind = kind; }
+    }
+
+    async function geminiFetch(url, options = {}, timeoutMs = 90000) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      let res;
+      try {
+        res = await fetch(url, { ...options, signal: ctrl.signal });
+      } catch (e) {
+        throw new GeminiError(e.name === 'AbortError'
+          ? "L'IA a mis trop de temps à répondre."
+          : "Pas de connexion internet : l'analyse n'a pas pu partir.", 'network');
+      } finally {
+        clearTimeout(timer);
+      }
+      if (!res.ok) {
+        let detail = '';
+        try { detail = (await res.json())?.error?.message || ''; } catch (e) {}
+        if (res.status === 429) throw new GeminiError("Limite gratuite de Gemini atteinte pour le moment. Réessaie plus tard depuis l'historique.", 'quota');
+        if (res.status === 400 && /api key/i.test(detail)) throw new GeminiError("Clé Gemini invalide. Vérifie-la dans Paramètres.", 'key');
+        if (res.status === 401 || res.status === 403) throw new GeminiError("Clé Gemini refusée. Vérifie-la dans Paramètres.", 'key');
+        if (res.status === 404) throw new GeminiError("Modèle Gemini introuvable.", 'model');
+        throw new GeminiError(`Erreur Gemini (${res.status})${detail ? ' : ' + detail.slice(0, 140) : ''}`, 'other');
+      }
+      return res.json();
+    }
+
+    // Choisit le meilleur modèle « flash » disponible pour cette clé (stable d'abord, version la plus récente)
+    async function resolveGeminiModel(key, force = false) {
+      const cached = getGeminiModel();
+      if (cached && !force) return cached;
+      const data = await geminiFetch(`${GEMINI_BASE}/models?pageSize=200&key=${encodeURIComponent(key)}`, {}, 20000);
+      const names = (data.models || [])
+        .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+        .map(m => String(m.name || '').replace(/^models\//, ''))
+        .filter(n => /^gemini-\d+(\.\d+)?-flash/.test(n) && !/(image|tts|live|audio|embedding|lite|exp|native|thinking)/.test(n));
+      if (!names.length) throw new GeminiError("Aucun modèle Gemini compatible n'est disponible pour cette clé.", 'model');
+      const version = n => parseFloat((n.match(/^gemini-(\d+(?:\.\d+)?)/) || [])[1] || 0);
+      names.sort((a, b) => {
+        const stableA = !/preview/.test(a), stableB = !/preview/.test(b);
+        if (stableA !== stableB) return stableA ? -1 : 1;
+        if (version(b) !== version(a)) return version(b) - version(a);
+        return a.length - b.length; // préfère le nom court (alias principal)
+      });
+      setGeminiModel(names[0]);
+      return names[0];
+    }
+
+    function blobToBase64(blob) {
+      return new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result).split(',')[1] || '');
+        r.onerror = () => reject(r.error);
+        r.readAsDataURL(blob);
+      });
+    }
+
+    function audioMimeForGemini(blob) {
+      const t = String(blob.type || '').toLowerCase();
+      if (t.includes('webm')) return 'audio/webm';
+      if (t.includes('ogg')) return 'audio/ogg';
+      if (t.includes('wav')) return 'audio/wav';
+      if (t.includes('mpeg') || t.includes('mp3')) return 'audio/mp3';
+      return 'audio/m4a'; // iPhone : audio/mp4 (AAC)
+    }
+
+    const AI_SCHEMA = {
+      type: 'OBJECT',
+      properties: {
+        note: { type: 'NUMBER' },
+        criteres: {
+          type: 'OBJECT',
+          properties: {
+            fluidite: { type: 'NUMBER' }, structure: { type: 'NUMBER' },
+            prononciation: { type: 'NUMBER' }, tics: { type: 'NUMBER' }
+          },
+          required: ['fluidite', 'structure', 'prononciation', 'tics']
+        },
+        resume: { type: 'STRING' },
+        point_fort: { type: 'STRING' },
+        erreurs: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: { citation: { type: 'STRING' }, probleme: { type: 'STRING' }, correction: { type: 'STRING' } },
+            required: ['citation', 'probleme', 'correction']
+          }
+        },
+        conseils: { type: 'ARRAY', items: { type: 'STRING' } },
+        progression: { type: 'STRING' },
+        tics_entendus: { type: 'NUMBER' },
+        transcription: { type: 'STRING' }
+      },
+      required: ['note', 'criteres', 'resume', 'point_fort', 'erreurs', 'conseils', 'progression', 'tics_entendus', 'transcription']
+    };
+
+    const AI_SYSTEM = `Tu es un coach de prise de parole exigeant mais bienveillant. Tu écoutes l'enregistrement d'une séance d'entraînement oral et tu la notes.
+Règles :
+- Évalue uniquement la voix de l'utilisateur. En Shadowing, une voix de synthèse peut être audible : ignore-la.
+- Écris en français, en tutoyant, avec des phrases courtes et concrètes, même si la séance est en anglais.
+- Dans « citation », recopie exactement les mots prononcés, dans la langue parlée.
+- Notes sur 10 avec une décimale. Sois juste et exigeant : 5 = correct, 7 = bon, 9 = excellent.
+- « tics » : 10 = aucun mot parasite ; baisse la note à chaque hésitation (euh, du coup, um, like, you know…).
+- « prononciation » : articulation, liaisons, accent tonique, netteté. En anglais, juge aussi les sons difficiles pour un francophone (th, h aspiré, voyelles longues).
+- Donne au plus 3 erreurs, les plus importantes, et exactement 3 conseils applicables dès la prochaine séance.
+- « progression » : compare avec l'historique fourni (ce qui s'améliore, ce qui revient). Chaîne vide s'il n'y a pas d'historique.
+- « transcription » : ce que l'utilisateur a réellement dit.
+- Si l'audio est vide, inaudible ou ne contient que la voix de synthèse, mets toutes les notes à 0 et explique-le dans « resume ».`;
+
+    function modeGuidance(mode) {
+      return {
+        shadowing: "Shadowing : l'utilisateur répète un texte modèle. Juge la fidélité au texte (mots oubliés ou changés), l'imitation du rythme, des pauses et de l'intonation. « structure » = fidélité au texte.",
+        debate: "Débat : l'utilisateur défend une position imposée. Juge la clarté de la thèse, la qualité des arguments et des exemples, la conviction, l'usage du connecteur imposé.",
+        interview: "Interview : l'utilisateur répond à une question d'entretien ou de média, avec d'éventuelles relances. Juge la pertinence, la structure (situation, action, résultat), la précision et la gestion des relances.",
+        zerofiller: "Zero Filler : l'utilisateur doit parler sans aucun mot parasite. Compte précisément les tics entendus dans « tics_entendus » et sois sévère sur le critère « tics »."
+      }[mode] || '';
+    }
+
+    // Contexte de séance gardé pour l'analyse (aussi pour une analyse plus tard depuis l'historique)
+    function buildAiContext(session) {
+      const p = session.payload;
+      return {
+        mode: session.mode,
+        lang: p.lang || 'fr-FR',
+        difficulty: session.difficulty,
+        title: session.mode === 'shadowing' ? (p.scriptTitles || [p.title]).join(' / ') : p.title,
+        modelLines: session.mode === 'shadowing' ? (session.shadowLog || []).slice(0, 60) : [],
+        side: p.side || null,
+        sideChanges: session.sideChanges || 0,
+        connector: p.connector || null,
+        followUps: session.followUpsAsked || [],
+        fillers: [...appState.fillerWords],
+        fillerCountManual: session.mode === 'zerofiller' ? p.fillerCount : null,
+        durationSec: Math.max(1, session.spokenSeconds || 0),
+        wpm: computeWpm(session.wordCount, session.spokenSeconds || 0),
+        transcript: (session.transcript || '').slice(0, 3000)
+      };
+    }
+
+    function recentAiHistory() {
+      return appState.history.filter(h => h.ai).slice(0, 5).map(h => {
+        const errs = (h.ai.erreurs || []).map(e => e.probleme).slice(0, 2).join(' ; ');
+        return `- ${new Date(h.date).toLocaleDateString('fr-FR')} · ${MODES_META[h.mode]?.name || h.mode} · ${String(h.lang || 'fr').slice(0, 2).toUpperCase()} · note ${h.ai.note}/10 (fluidité ${h.ai.criteres?.fluidite}, structure ${h.ai.criteres?.structure}, prononciation ${h.ai.criteres?.prononciation}, tics ${h.ai.criteres?.tics}) · erreurs : ${errs || 'aucune'}`;
+      }).join('\n');
+    }
+
+    function buildAiPrompt(ctx) {
+      const langName = String(ctx.lang).startsWith('en') ? 'anglais' : 'français';
+      const parts = [
+        `Séance : ${MODES_META[ctx.mode]?.name || ctx.mode} · langue parlée : ${langName} · niveau : ${ctx.difficulty} · durée de parole : ${ctx.durationSec} s.`,
+        modeGuidance(ctx.mode),
+        `Sujet : ${ctx.title}`
+      ];
+      if (ctx.modelLines.length) parts.push(`Texte modèle à répéter (dans l'ordre) :\n${ctx.modelLines.map((l, i) => `${i + 1}. ${l}`).join('\n')}`);
+      if (ctx.side) parts.push(`Position à défendre : ${ctx.side}${ctx.sideChanges ? ` (l'utilisateur a dû changer de camp ${ctx.sideChanges} fois en cours de route)` : ''}.`);
+      if (ctx.connector) parts.push(`Connecteur imposé à placer : « ${ctx.connector} ».`);
+      if (ctx.followUps.length) parts.push(`Relances posées pendant la réponse : ${ctx.followUps.map(f => `« ${f} »`).join(' ; ')}.`);
+      parts.push(`Mots parasites suivis : ${ctx.fillers.join(', ')}.`);
+      if (ctx.fillerCountManual !== null) parts.push(`L'utilisateur a lui-même compté ${ctx.fillerCountManual} tic(s).`);
+      if (ctx.wpm) parts.push(`Débit mesuré par l'appli : ${ctx.wpm} mots/min.`);
+      if (ctx.transcript) parts.push(`Transcription automatique de l'appareil (peut contenir des erreurs) : ${ctx.transcript}`);
+      const hist = recentAiHistory();
+      parts.push(hist ? `Historique des dernières analyses :\n${hist}` : `Historique : aucune analyse précédente.`);
+      parts.push(`Écoute l'enregistrement joint et rends ton analyse.`);
+      return parts.filter(Boolean).join('\n\n');
+    }
+
+    function clampScore(v) { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.min(10, Math.round(n * 10) / 10)) : 0; }
+
+    async function analyzeWithGemini(ctx, blob) {
+      const key = getGeminiKey();
+      if (!key) throw new GeminiError("Aucune clé Gemini : ajoute-la dans Paramètres.", 'key');
+      if (!blob || !blob.size) throw new GeminiError("Pas d'enregistrement audio à analyser.", 'audio');
+      if (blob.size > 14 * 1024 * 1024) throw new GeminiError("Enregistrement trop long pour être analysé.", 'audio');
+      const data = await blobToBase64(blob);
+      const body = {
+        systemInstruction: { parts: [{ text: AI_SYSTEM }] },
+        contents: [{ role: 'user', parts: [{ text: buildAiPrompt(ctx) }, { inlineData: { mimeType: audioMimeForGemini(blob), data } }] }],
+        generationConfig: { responseMimeType: 'application/json', responseSchema: AI_SCHEMA, temperature: 0.4 }
+      };
+      const call = async (model) => geminiFetch(`${GEMINI_BASE}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+      });
+      let model = await resolveGeminiModel(key);
+      let res;
+      try {
+        res = await call(model);
+      } catch (e) {
+        if (e.kind !== 'model') throw e;
+        model = await resolveGeminiModel(key, true); // modèle retiré : on en choisit un autre
+        res = await call(model);
+      }
+      const text = (res.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
+      let out;
+      try { out = JSON.parse(text); } catch (e) { throw new GeminiError("Réponse de l'IA illisible. Réessaie.", 'other'); }
+      const c = out.criteres || {};
+      return {
+        model,
+        date: new Date().toISOString(),
+        note: clampScore(out.note),
+        criteres: { fluidite: clampScore(c.fluidite), structure: clampScore(c.structure), prononciation: clampScore(c.prononciation), tics: clampScore(c.tics) },
+        resume: String(out.resume || ''),
+        point_fort: String(out.point_fort || ''),
+        erreurs: (out.erreurs || []).slice(0, 3).map(e => ({ citation: String(e.citation || ''), probleme: String(e.probleme || ''), correction: String(e.correction || '') })),
+        conseils: (out.conseils || []).slice(0, 3).map(String),
+        progression: String(out.progression || ''),
+        tics_entendus: Number.isFinite(Number(out.tics_entendus)) ? Number(out.tics_entendus) : null,
+        transcription: String(out.transcription || '').slice(0, 4000)
+      };
+    }
+
+    // Applique une analyse à une séance (brouillon ou entrée d'historique)
+    function applyAiToEntry(entry, ai) {
+      entry.ai = ai;
+      entry.pendingAnalysis = false;
+      delete entry.aiContext;
+      const toStars = v => Math.max(1, Math.min(5, Math.round(v / 2)));
+      entry.ratings = { fluency: toStars(ai.criteres.fluidite), structure: toStars(ai.criteres.structure), clarity: toStars(ai.criteres.prononciation) };
+      if (!entry.transcript && ai.transcription) entry.transcript = ai.transcription;
+      if (!entry.wpm && ai.transcription && entry.durationSec >= 10) {
+        entry.wpm = Math.round(countWords(ai.transcription) / (entry.durationSec / 60));
+      }
+    }
+
+    function scoreColor(v) { return v >= 7.5 ? 'text-emerald-300' : v >= 5 ? 'text-amber-300' : 'text-rose-300'; }
+    function barColor(v) { return v >= 7.5 ? 'bg-emerald-400' : v >= 5 ? 'bg-amber-400' : 'bg-rose-400'; }
+
+    function renderAiReport(ai, compact = false) {
+      const crit = [['Fluidité', ai.criteres.fluidite], ['Structure', ai.criteres.structure], ['Prononciation', ai.criteres.prononciation], ['Tics', ai.criteres.tics]];
+      return `
+        <div class="space-y-4 text-left">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <div class="text-[11px] font-bold uppercase tracking-wider text-violet-300">🤖 Analyse IA</div>
+              <p class="text-sm text-zinc-200 mt-1 leading-relaxed">${escapeHtml(ai.resume)}</p>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-3xl font-extrabold ${scoreColor(ai.note)}">${ai.note.toFixed(1)}</div>
+              <div class="text-[11px] text-zinc-400">/ 10</div>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-x-4 gap-y-2">
+            ${crit.map(([label, v]) => `
+              <div>
+                <div class="flex justify-between text-[11px] text-zinc-400"><span>${label}</span><span class="${scoreColor(v)} font-bold">${v.toFixed(1)}</span></div>
+                <div class="h-1.5 bg-obsidian rounded-full overflow-hidden mt-1"><div class="h-full rounded-full ${barColor(v)}" style="width:${v * 10}%"></div></div>
+              </div>`).join('')}
+          </div>
+          ${ai.point_fort ? `<div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-100"><strong class="text-emerald-300">✅ Point fort :</strong> ${escapeHtml(ai.point_fort)}</div>` : ''}
+          ${ai.erreurs.length ? `
+            <div class="space-y-2">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-rose-300">À corriger</div>
+              ${ai.erreurs.map(e => `
+                <div class="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs space-y-1">
+                  ${e.citation ? `<div class="text-zinc-300 italic">« ${escapeHtml(e.citation)} »</div>` : ''}
+                  <div class="text-rose-100">${escapeHtml(e.probleme)}</div>
+                  <div class="text-emerald-200">👉 ${escapeHtml(e.correction)}</div>
+                </div>`).join('')}
+            </div>` : ''}
+          ${ai.conseils.length ? `
+            <div class="space-y-1.5">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300">💡 Pour la prochaine séance</div>
+              <ol class="list-decimal pl-5 space-y-1 text-xs text-zinc-200">${ai.conseils.map(c => `<li>${escapeHtml(c)}</li>`).join('')}</ol>
+            </div>` : ''}
+          ${ai.progression ? `<div class="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/25 text-xs text-indigo-100"><strong class="text-indigo-300">📈 Progression :</strong> ${escapeHtml(ai.progression)}</div>` : ''}
+          ${!compact && ai.transcription ? `
+            <details class="text-xs text-zinc-400">
+              <summary class="cursor-pointer text-zinc-500 hover:text-zinc-300">📝 Ce que l'IA a entendu</summary>
+              <p class="mt-1.5 leading-relaxed text-zinc-300">${escapeHtml(ai.transcription)}</p>
+            </details>` : ''}
+        </div>`;
+    }
+
+    /* ----- Bilan de fin de séance ----- */
+    function setSelfEvalVisible(show) {
+      const el = document.getElementById('selfEvalBox');
+      if (el) el.classList.toggle('hidden', !show);
+    }
+
+    function renderAiBox(html, tone = 'neutral') {
+      const box = document.getElementById('aiReportBox');
+      if (!box) return;
+      const tones = {
+        neutral: 'bg-card border-borderSubtle',
+        ai: 'bg-violet-500/10 border-violet-500/30',
+        warn: 'bg-amber-500/10 border-amber-500/30'
+      };
+      box.className = `p-4 sm:p-5 rounded-2xl border ${tones[tone] || tones.neutral}`;
+      box.innerHTML = html;
+      box.classList.remove('hidden');
+    }
+
+    async function runSummaryAnalysis() {
+      const draft = currentSummaryDraft;
+      if (!draft) return;
+      const blob = draft._audio;
+      if (!getGeminiKey()) {
+        renderAiBox(`<p class="text-xs text-zinc-300">🤖 Pour que l'IA note et corrige tes séances, ajoute une clé Gemini gratuite dans <button onclick="switchView('settings')" class="underline text-indigo-300">Paramètres</button>. En attendant, note-toi ci-dessous.</p>`, 'neutral');
+        setSelfEvalVisible(true);
+        return;
+      }
+      if (!blob) {
+        renderAiBox(`<p class="text-xs text-amber-100">🎙️ Aucun enregistrement : l'IA ne peut pas analyser cette séance (micro refusé ou indisponible). Note-toi ci-dessous.</p>`, 'warn');
+        setSelfEvalVisible(true);
+        return;
+      }
+      setSelfEvalVisible(false);
+      renderAiBox(`<div class="flex items-center gap-3 text-sm text-violet-200"><span class="inline-block w-4 h-4 rounded-full border-2 border-violet-300 border-t-transparent animate-spin"></span>L'IA écoute ta séance… (10 à 30 secondes)</div>`, 'ai');
+      try {
+        const ai = await analyzeWithGemini(draft.aiContext, blob);
+        applyAiToEntry(draft, ai);
+        delete draft._audio;
+        if (draft._saved) {
+          // La séance a déjà été enregistrée pendant l'analyse : on met l'historique à jour
+          audioDelete(draft.id);
+          saveState();
+          if (!document.getElementById('view-progress').classList.contains('hidden')) renderProgressView();
+          showToast(`Analyse IA prête : ${ai.note.toFixed(1)}/10`, 'success');
+        }
+        if (currentSummaryDraft === draft) renderAiBox(renderAiReport(ai), 'ai');
+      } catch (err) {
+        if (currentSummaryDraft !== draft) {
+          if (draft._saved) showToast(`Analyse IA impossible : ${err.message}`, 'warning');
+          return;
+        }
+        renderAiBox(`
+          <div class="space-y-2">
+            <p class="text-xs text-amber-100">⚠️ ${escapeHtml(err.message)}</p>
+            <p class="text-[11px] text-zinc-400">Note-toi ci-dessous. La séance restera « à analyser » dans l'historique.</p>
+            <button onclick="runSummaryAnalysis()" class="px-3 py-1.5 rounded-xl bg-violet-500/20 border border-violet-500/40 text-violet-200 text-xs font-bold">↻ Réessayer</button>
+          </div>`, 'warn');
+        setSelfEvalVisible(true);
+      }
+    }
+
+    /* ----- Analyse plus tard, depuis l'historique ----- */
+    const analyzingIds = new Set();
+
+    async function analyzeHistoryEntry(id) {
+      const entry = appState.history.find(h => h.id === id);
+      if (!entry || analyzingIds.has(id)) return;
+      if (!getGeminiKey()) { showToast("Ajoute d'abord une clé Gemini dans Paramètres.", 'warning'); return; }
+      analyzingIds.add(id);
+      renderProgressView();
+      try {
+        const blob = await audioGet(id);
+        if (!blob) throw new GeminiError("L'enregistrement de cette séance n'est plus disponible.", 'audio');
+        const ai = await analyzeWithGemini(entry.aiContext || { mode: entry.mode, lang: entry.lang, difficulty: entry.difficulty, title: entry.topic, modelLines: [], followUps: [], fillers: appState.fillerWords, fillerCountManual: null, durationSec: entry.durationSec, wpm: entry.wpm, transcript: entry.transcript || '' }, blob);
+        applyAiToEntry(entry, ai);
+        await audioDelete(id);
+        saveState();
+        showToast(`Analyse IA prête : ${ai.note.toFixed(1)}/10`, 'success');
+      } catch (err) {
+        if (err.kind === 'audio') { entry.pendingAnalysis = false; saveState(); }
+        showToast(err.message, 'warning');
+      } finally {
+        analyzingIds.delete(id);
+        if (!document.getElementById('view-progress').classList.contains('hidden')) renderProgressView();
+      }
+    }
+
+    /* ----- Paramètres : clé Gemini ----- */
+    function renderGeminiSettings() {
+      const input = document.getElementById('geminiKeyInput');
+      const status = document.getElementById('geminiStatus');
+      if (!input || !status) return;
+      const key = getGeminiKey();
+      input.value = key ? key.slice(0, 6) + '••••••••' + key.slice(-4) : '';
+      input.dataset.masked = key ? '1' : '';
+      const model = getGeminiModel();
+      status.innerHTML = key
+        ? `<span class="text-emerald-300">✓ Clé enregistrée sur cet appareil</span>${model ? ` · modèle : <code class="text-zinc-300">${escapeHtml(model)}</code>` : ''}`
+        : `<span class="text-zinc-400">Aucune clé : l'analyse IA est désactivée.</span>`;
+    }
+
+    function saveGeminiKey() {
+      const input = document.getElementById('geminiKeyInput');
+      if (input.dataset.masked === '1') { showToast("Colle une nouvelle clé pour la remplacer.", 'info'); return; }
+      const key = input.value.trim();
+      if (!key) { showToast("Colle ta clé Gemini dans le champ.", 'warning'); return; }
+      setGeminiKey(key);
+      setGeminiModel('');
+      renderGeminiSettings();
+      testGeminiKey();
+    }
+
+    async function testGeminiKey() {
+      const key = getGeminiKey();
+      const status = document.getElementById('geminiStatus');
+      if (!key) { showToast("Aucune clé à tester.", 'warning'); return; }
+      if (status) status.innerHTML = `<span class="text-violet-200">Test en cours…</span>`;
+      try {
+        const model = await resolveGeminiModel(key, true);
+        renderGeminiSettings();
+        showToast(`Clé valide ✓ (modèle ${model})`, 'success');
+      } catch (err) {
+        if (status) status.innerHTML = `<span class="text-rose-300">✗ ${escapeHtml(err.message)}</span>`;
+      }
+    }
+
+    function removeGeminiKey() {
+      setGeminiKey('');
+      setGeminiModel('');
+      renderGeminiSettings();
+      showToast("Clé supprimée de cet appareil.", 'info');
     }
 
     /* =========================================================================
@@ -5350,6 +6020,7 @@
         return;
       }
       appState.history = appState.history.filter(s => s.id !== id);
+      audioDelete(id);
       deleteSessionArmedId = null;
       saveState();
       updateSidebarGoal();
@@ -5417,6 +6088,11 @@
               <div class="text-sm font-semibold text-white">${escapeHtml(s.topic)}</div>
               ${s.extraInfo ? `<div class="text-xs text-emerald-400/90">${escapeHtml(s.extraInfo)}</div>` : ''}
               ${s.notes ? `<p class="text-xs text-zinc-400 italic">« ${escapeHtml(s.notes)} »</p>` : ''}
+              ${s.ai ? `
+                <details class="text-xs text-zinc-400">
+                  <summary class="cursor-pointer text-violet-300 hover:text-violet-200 font-semibold">🤖 Voir l'analyse IA</summary>
+                  <div class="mt-2 p-3 rounded-xl bg-violet-500/5 border border-violet-500/20">${renderAiReport(s.ai, true)}</div>
+                </details>` : ''}
               ${s.transcript ? `
                 <details class="text-xs text-zinc-400">
                   <summary class="cursor-pointer text-zinc-500 hover:text-zinc-300">📝 Voir la transcription</summary>
@@ -5426,7 +6102,11 @@
 
             <div class="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0 border-t sm:border-t-0 pt-3 sm:pt-0 border-borderSubtle">
               <div class="text-sm font-extrabold text-white">${formatDuration(Math.round(s.durationSec || 0))}</div>
-              <div class="text-xs font-semibold text-amber-400">★ ${avgScore} / 5</div>
+              ${s.ai
+                ? `<div class="text-sm font-extrabold ${scoreColor(s.ai.note)}">🤖 ${s.ai.note.toFixed(1)}/10</div>`
+                : s.pendingAnalysis
+                  ? `<button onclick="analyzeHistoryEntry('${escapeHtml(s.id)}')" ${analyzingIds.has(s.id) ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg bg-violet-500/20 border border-violet-500/40 text-violet-200 text-[11px] font-bold">${analyzingIds.has(s.id) ? '⏳ Analyse…' : '🤖 Analyser'}</button>`
+                  : `<div class="text-xs font-semibold text-amber-400">★ ${avgScore} / 5</div>`}
               <button onclick="deleteHistoryItem('${escapeHtml(s.id)}')" class="text-[11px] ${deleteSessionArmedId === s.id ? 'text-rose-300 font-bold' : 'text-zinc-500 hover:text-rose-400'}">
                 ${deleteSessionArmedId === s.id ? 'Confirmer ?' : '🗑️ Supprimer'}
               </button>
@@ -5443,6 +6123,7 @@
     let resetConfirmArmed = false;
 
     function renderSettingsView() {
+      renderGeminiSettings();
       const prepOptions = [0, 5, 10, 30, 60];
       const speakOptions = [30, 60, 90, 120, 180];
 
@@ -5541,7 +6222,7 @@
             customTopics: Array.isArray(parsed.customTopics) ? parsed.customTopics : [],
             completedTrailSteps: Array.isArray(parsed.completedTrailSteps) ? parsed.completedTrailSteps : [],
             history: Array.isArray(parsed.history) ? parsed.history : [],
-            activeVersionId: parsed.activeVersionId || 'ver-v1-5',
+            activeVersionId: parsed.activeVersionId || 'ver-v1-6',
             topicSeen: parsed.topicSeen && typeof parsed.topicSeen === 'object' ? parsed.topicSeen : {},
             versions: Array.isArray(parsed.versions) && parsed.versions.length ? parsed.versions : buildBuiltinVersions()
           };
@@ -5575,13 +6256,13 @@
 
       appState = JSON.parse(JSON.stringify(defaultState));
       appState.versions = buildBuiltinVersions();
-      appState.activeVersionId = 'ver-v1-5';
+      appState.activeVersionId = 'ver-v1-6';
       saveState();
       resetConfirmArmed = false;
       btn.textContent = "Réinitialiser";
       renderSettingsView();
       updateSidebarGoal();
-      showToast("Application réinitialisée sur v1.5.", "info");
+      showToast("Application réinitialisée sur v1.6.", "info");
     }
 
     /* =========================================================================

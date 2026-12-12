@@ -1,5 +1,5 @@
 /* Anitché — service worker : fonctionne hors ligne et se met à jour tout seul */
-const CACHE = 'anitche-v1.3.3';
+const CACHE = 'anitche-v1.4.0';
 const ASSETS = [
   './',
   './index.html',

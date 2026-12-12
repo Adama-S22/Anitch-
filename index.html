@@ -110,7 +110,7 @@
             <div class="flex items-center gap-2">
               <h1 class="font-bold text-base tracking-tight text-white leading-none">Anitché</h1>
               <button onclick="switchView('versions')" id="sidebarVersionBadge" title="Ouvrir la bibliothèque des versions" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-500/40 text-indigo-300 hover:bg-indigo-500/35 transition">
-                v1.3
+                v1.4
               </button>
             </div>
             <p class="text-xs text-zinc-400 mt-1">Éloquence &amp; Répartie</p>
@@ -199,7 +199,7 @@
               <span>⚡ SALLE D'ENTRAÎNEMENT VOCAL</span>
             </div>
             <button onclick="switchView('versions')" id="homeActiveVersionPill" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold hover:bg-emerald-500/25 transition">
-              <span>🗂️ Version active : v1.3</span>
+              <span>🗂️ Version active : v1.4</span>
             </button>
           </div>
           <h2 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
@@ -216,6 +216,7 @@
             <button onclick="switchView('train')" class="px-5 py-3 rounded-2xl bg-card hover:bg-cardHover border border-borderSubtle text-zinc-200 font-semibold text-sm transition">
               Choisir un exercice libre →
             </button>
+            <div class="lang-switch-slot self-center"></div>
           </div>
         </div>
       </div>
@@ -274,8 +275,9 @@
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 class="text-2xl font-extrabold text-white">Choisir un exercice</h2>
-          <p class="text-sm text-zinc-400">Sélectionnez un mode, ajustez la difficulté et lancez le chronomètre.</p>
+          <p class="text-sm text-zinc-400">Choisissez la langue et le mode, ajustez la difficulté, puis lancez le chronomètre.</p>
         </div>
+        <div class="lang-switch-slot self-start sm:self-auto"></div>
         <button onclick="startSurpriseSession()" class="self-start sm:self-auto px-4 py-2.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 text-indigo-300 text-xs font-semibold transition">
           🎲 Aléatoire rapide
         </button>
@@ -429,9 +431,12 @@
 
     <!-- ==================== VUE 3 : PARCOURS GUIDÉS (TRAILS) ==================== -->
     <section id="view-trails" class="view-section hidden space-y-6">
-      <div>
-        <h2 class="text-2xl font-extrabold text-white">Parcours d'entraînement</h2>
-        <p class="text-sm text-zinc-400">Suivez une progression étape par étape pour muscler une compétence précise.</p>
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-2xl font-extrabold text-white">Parcours d'entraînement</h2>
+          <p class="text-sm text-zinc-400">Suivez une progression étape par étape. Chaque langue a sa propre progression.</p>
+        </div>
+        <div class="lang-switch-slot self-start sm:self-auto"></div>
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-5" id="trailsContainer"></div>
@@ -506,7 +511,11 @@
             </select>
           </div>
           <div class="md:col-span-2">
-            <label class="block text-[11px] font-semibold text-zinc-400 mb-1">Difficulté</label>
+            <label class="block text-[11px] font-semibold text-zinc-400 mb-1">Langue &amp; difficulté</label>
+            <select id="customTopicLang" class="w-full mb-2 rounded-xl bg-card border border-borderSubtle px-3 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500">
+              <option value="fr">🇫🇷 Français</option>
+              <option value="en">🇬🇧 English</option>
+            </select>
             <select id="customTopicDifficulty" class="w-full rounded-xl bg-card border border-borderSubtle px-3 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500">
               <option value="Facile">Facile</option>
               <option value="Moyen" selected>Moyen</option>
@@ -609,7 +618,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label class="block text-xs font-semibold text-zinc-300 mb-1.5">Tag de version *</label>
-              <input id="versionTagInput" type="text" required placeholder="ex: v1.3" class="w-full rounded-xl bg-card border border-borderSubtle px-3.5 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-indigo-500" />
+              <input id="versionTagInput" type="text" required placeholder="ex: v1.5" class="w-full rounded-xl bg-card border border-borderSubtle px-3.5 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-indigo-500" />
             </div>
             <div class="sm:col-span-2">
               <label class="block text-xs font-semibold text-zinc-300 mb-1.5">Nom de la version *</label>
@@ -1544,7 +1553,7 @@
        (aucune parole de chanson ni réplique de film/série reproduite)
        ========================================================================= */
 
-    const SHADOWING_TYPES = ['Toutes', 'Discours', 'Monologue', 'Flow', 'Conversation', 'Présentation', 'Échauffement', 'Anglais 🇬🇧'];
+    const SHADOWING_TYPES = ['Toutes', 'Discours', 'Monologue', 'Flow', 'Conversation', 'Présentation', 'Échauffement'];
     const ORIGINAL_SRC = 'Texte original écrit pour Anitché';
 
     const SHADOWING_SCRIPTS = [
@@ -1868,10 +1877,10 @@
         return {
           id: 'warm-' + key,
           type: 'Échauffement',
-          category: isEn ? 'Anglais 🇬🇧' : 'Échauffement',
+          category: 'Échauffement',
           difficulty: g.first.difficulty,
           lang: g.first.lang || 'fr-FR',
-          title: isEn ? `Warm-up — useful sentences (${g.first.difficulty})` : `Échauffement — ${g.first.category}`,
+          title: isEn ? `Warm-up — ${g.first.category} (${g.first.difficulty})` : `Échauffement — ${g.first.category} (${g.first.difficulty})`,
           source: 'Phrases d’entraînement Anitché',
           rate: g.first.category === 'Débit rapide' ? 1.1 : (isEn && g.first.difficulty === 'Facile' ? 0.9 : 1),
           lines: g.items.map(it => ({ t: it.text, f: it.focus }))
@@ -1986,9 +1995,395 @@
       { topic: "Défendez l'idée que grandir entre deux cultures est un avantage professionnel.", category: "Réflexion", hint: "Deux exemples concrets tirés de votre vie." }
     );
 
+    /* =========================================================================
+       1D. v1.4 — CHAQUE EXERCICE EN FRANÇAIS ET EN ANGLAIS
+       Le texte à dire est dans la langue choisie ; les conseils restent en français.
+       ========================================================================= */
+
+    const I18N = {
+      // Versions anglaises des phrases d'échauffement françaises (même ordre)
+      shadowPhrasesEN: [
+        { text: "What matters when you speak in public isn't speed, it's giving weight to every silence.", focus: "Micro-pause après « public » et après « speed ».", hint: "Accent tonique sur « weight », intonation qui descend à la fin." },
+        { text: "Instead of looking for the perfect phrase, focus on making your first idea clear.", focus: "Enchaînement fluide sur « looking for the ».", hint: "« focus on » se lie : presque « focu-son »." },
+        { text: "When we prepare an ambitious project, the main obstacle is rarely the technology, but our ability to convince.", focus: "Mise en relief de « rarely ».", hint: "Respirez avant « the main obstacle »." },
+        { text: "Changing your mind when you face a strong argument is a sign of intelligence, never a sign of weakness.", focus: "Parallèle « a sign of… a sign of ».", hint: "Contraste net sur « never »." },
+        { text: "Today's economic challenges require a thorough analysis before any strategic decision.", focus: "« thorough » : le th, puis « -ruh ».", hint: "Accent sur e-co-NO-mic et stra-TE-gic." },
+        { text: "Whatever people say, these six specialists succeeded one another without ever rushing or guessing.", focus: "Sifflantes : « these six specialists succeeded ».", hint: "Gardez le « s » net, sans zozoter." },
+        { text: "Had he stated his hypothesis more explicitly, he would have avoided any ambiguity.", focus: "Registre soutenu : inversion « Had he… ».", hint: "« hypothesis » : hy-PO-the-sis." },
+        { text: "In a world flooded with information, the real skill is separating what matters from what doesn't in a few seconds.", focus: "Netteté des consonnes malgré le débit.", hint: "Ne mangez pas « doesn't »." },
+        { text: "We tend to overestimate what we can do in a day, but we radically underestimate what we can build in three years.", focus: "Opposition « overestimate / underestimate ».", hint: "D'abord à 1x, puis à 1.15x." },
+        { text: "Peter Piper picked a peck of pickled peppers, but a speaker who picks his words with purpose picks his audience too.", focus: "Virelangue : précision des « p ».", hint: "Commencez lentement en exagérant, puis accélérez." },
+        { text: "A budget isn't a prison: it's a map that shows where every cent goes.", focus: "Pause nette après « prison ».", hint: "Opposez « prison » et « map » par l'intonation." },
+        { text: "Before trying to earn more, start by understanding exactly what you spend.", focus: "Deux blocs séparés par la virgule.", hint: "Appuyez sur « exactly »." },
+        { text: "A great business idea is worth nothing without a first customer ready to pay.", focus: "« worth nothing » : le th de « worth ».", hint: "Ralentissez sur « ready to pay »." },
+        { text: "Artificial intelligence doesn't replace thinking: it speeds up the thinking of those who already ask the right questions.", focus: "« thinking » deux fois : soignez le th.", hint: "Respirez au deux-points." }
+      ],
+      // Catégories des phrases anglaises d'origine (remplacent « Anglais 🇬🇧 »)
+      enPhraseCats: ['Débit normal', 'Débit normal', 'Débit normal', 'Débit normal', 'Débit normal', 'Débit normal', 'Débit normal', 'Articulation & Liaisons'],
+      // Versions françaises des phrases anglaises d'origine (même ordre)
+      shadowPhrasesFR: [
+        { text: "J'aimerais vous parler un peu de mon projet.", focus: "Enchaînement « vous parler un peu ».", hint: "Ton simple et souriant." },
+        { text: "Pourriez-vous répéter, s'il vous plaît ? Je n'ai pas bien compris.", focus: "Phrase de survie : intonation montante sur la question.", hint: "Articulez « Pourriez-vous »." },
+        { text: "Laissez-moi y réfléchir une seconde.", focus: "« seconde » se prononce « segonde ».", hint: "Utile pour gagner du temps sans dire « euh »." },
+        { text: "À mon avis, la meilleure façon d'apprendre une langue, c'est de la pratiquer tous les jours.", focus: "Liaison « mon_avis ».", hint: "Appuyez la fin : « tous les jours »." },
+        { text: "Je suis mes revenus et mes dépenses chaque mois, donc je sais toujours où va mon argent.", focus: "Liaison « mes_revenus ».", hint: "Coupez en deux blocs à la virgule." },
+        { text: "Nous avons commencé petit, mais nos clients reviennent parce que nous tenons vraiment à la qualité.", focus: "Liaison « nous_avons ».", hint: "Appuyez sur « vraiment »." },
+        { text: "Honnêtement, je pense que l'intelligence artificielle va changer la façon dont travaillent les petites entreprises.", focus: "« Honnêtement » : le h est muet.", hint: "Débit régulier jusqu'à la fin." },
+        { text: "Les trois choses qui comptent le plus : penser clairement, parler lentement et écouter attentivement.", focus: "Rythme ternaire en « -ment ».", hint: "Même intonation sur les trois adverbes." }
+      ],
+
+      // Versions anglaises des extraits français
+      scriptsEN: [
+        { from: 'sc-jaures-courage', title: 'Courage is…', source: 'Jean Jaurès, Discours à la jeunesse, 1903 — traduction anglaise libre (domaine public)', lines: [
+          { t: "Courage is understanding your own life, defining it, and deepening it.", f: "Anaphore : chaque « Courage is » relance l'énergie." },
+          { t: "Courage is mastering your own mistakes, suffering from them without being crushed, and keeping on your way.", f: "Longue phrase : respirez avant « and keeping »." },
+          { t: "Courage is loving life and looking at death with a calm gaze.", f: "Voix posée, sans précipitation." },
+          { t: "It is reaching for the ideal while understanding what is real.", f: "Opposition « ideal » / « real »." },
+          { t: "Courage is seeking the truth and speaking it.", f: "Chute nette sur « speaking it »." },
+          { t: "It is refusing to bow to the law of the triumphant lie that passes by.", f: "Montée finale, articulez « triumphant »." }
+        ] },
+        { from: 'sc-hugo-misere', title: 'Destroying poverty', source: 'Victor Hugo, Discours sur la misère, 1849 — traduction anglaise libre (domaine public)', lines: [
+          { t: "I am not, gentlemen, one of those who believe that suffering can be removed from this world.", f: "Incise « gentlemen » : petite pause avant et après." },
+          { t: "Suffering is a divine law.", f: "Phrase courte, ton grave." },
+          { t: "But I am one of those who think, and who declare, that poverty can be destroyed.", f: "« But » marque le basculement : appuyez-le." },
+          { t: "Mark my words, gentlemen: I do not say reduce, lessen, limit, contain. I say destroy.", f: "Gradation : accélérez sur la liste, ralentissez sur « destroy »." }
+        ] },
+        { from: 'sc-diaspora', title: 'Building bridges', lines: [
+          { t: "People have often asked us to choose: here, or back home.", f: "Pause sur les deux-points." },
+          { t: "My answer is that I belong to both, and that's a strength.", f: "Insistez sur « both »." },
+          { t: "I grew up between the concrete of the Paris suburbs and the village stories told at the dinner table.", f: "Opposition « concrete » / « village »." },
+          { t: "Today, I work on my parents' continent, with the tools I learned in France.", f: "Ton fier mais calme." },
+          { t: "Our role isn't to lecture anyone, it's to build bridges.", f: "Structure « isn't… it's… »." },
+          { t: "So let's build them, with rigour, with humility, and with pride.", f: "Rythme ternaire, montée finale." }
+        ] },
+        { from: 'sc-recolte', title: 'The night before harvest', lines: [
+          { t: "Tomorrow, the most important season of the year begins.", f: "Voix forte et posée." },
+          { t: "Every hour counts, every team counts, every single person counts.", f: "Répétition de « counts » : même intonation." },
+          { t: "If you have a problem, speak up early: a problem reported is a problem half solved.", f: "Pause sur les deux-points." },
+          { t: "We prepared for this moment together, and we will succeed together.", f: "Écho « together » / « together »." },
+          { t: "Thank you all, and have a great season.", f: "Sourire dans la voix." }
+        ] },
+        { from: 'sc-carnet', title: 'The notebook', lines: [
+          { t: "Everybody thinks the streets taught me business.", f: "Ton détaché, presque amusé." },
+          { t: "The streets taught me one thing: if you don't count your money, you end up losing it.", f: "Ralentissez après les deux-points." },
+          { t: "I started with nothing, a bike and a notebook.", f: "Liste sèche, sans emphase." },
+          { t: "Every night, I wrote everything down: what comes in, what goes out, who owes me what.", f: "Rythme ternaire." },
+          { t: "The others wanted to shine. I wanted to last.", f: "Contraste : silence entre les deux phrases." },
+          { t: "And today, the people who laughed at my notebook are asking me for a job.", f: "Chute froide, voix basse." }
+        ] },
+        { from: 'sc-prof', title: 'The teacher nobody saw coming', lines: [
+          { t: "For twenty years, I explained formulas to students who kept looking at the clock.", f: "Ton las, débit lent." },
+          { t: "Nobody listened to me. Nobody saw me.", f: "Deux phrases miroirs." },
+          { t: "They called me « sir », never by my name.", f: "Amertume contenue." },
+          { t: "But patience is a science too: you measure, you wait, you observe.", f: "Le ton bascule sur « But »." },
+          { t: "Never mistake a man's politeness for weakness.", f: "Voix ferme ; « mistake » accentué sur « -take »." },
+          { t: "The day he stops being polite, it's already too late for you.", f: "Menace calme, sans crier." }
+        ] },
+        { from: 'sc-systeme', title: 'The machine', lines: [
+          { t: "Around here, we don't solve cases, we massage the numbers.", f: "Cynisme tranquille." },
+          { t: "One number drops, the boss smiles, the mayor holds a press conference.", f: "Enchaînement rapide de trois actions." },
+          { t: "Meanwhile, out on the street, nothing has changed.", f: "Ralentissez fortement." },
+          { t: "The problem isn't one man, it's the whole machine.", f: "Appuyez sur « machine » (ma-CHINE)." },
+          { t: "You replace one part, and the machine keeps running the same way.", f: "Ton résigné." },
+          { t: "So either you change the rules of the game, or you learn to play it.", f: "Alternative « either… or » bien marquée." }
+        ] },
+        { from: 'sc-maman', title: 'To camera: my mother', lines: [
+          { t: "Okay. I need to explain something about my mother.", f: "Ton complice, comme face à une caméra." },
+          { t: "For her, if you haven't eaten twice, you haven't eaten.", f: "Chute comique sur la fin." },
+          { t: "I tell her I'm on a diet; she gives me more mafé « to keep my strength up ».", f: "Imitez la voix de la mère sur la citation." },
+          { t: "When I call her from Ghana, the first question isn't « how are you ».", f: "Suspense léger." },
+          { t: "It's « are you eating well over there? ».", f: "Intonation de question appuyée." },
+          { t: "And honestly… I think that's her way of saying « I love you ».", f: "« honestly » : h muet. Ton tendre." }
+        ] },
+        { from: 'sc-barbecue', title: 'King of the barbecue', lines: [
+          { t: "Ladies and gentlemen, this will be the greatest barbecue in the history of this neighbourhood.", f: "Emphase exagérée, voix de présentateur." },
+          { t: "I studied the art of grilling meat for three long minutes on the internet.", f: "Fierté absurde sur « three long minutes »." },
+          { t: "The secret is confidence. Meat can tell when you're scared.", f: "Sérieux total, c'est ce qui rend drôle." },
+          { t: "Honey, keep the kids back, I'm going to light the fire my way.", f: "Ton héroïque." },
+          { t: "Everything is under control… Has anyone seen my eyebrows?", f: "Silence, puis panique contenue." }
+        ] },
+        { from: 'sc-flow-accra', title: 'From the block to Accra', lines: [
+          { t: "Grew up between the towers, concrete walls and scattered dreams,", f: "Calez les syllabes sur un temps régulier." },
+          { t: "Now I'm crunching numbers under Accra's sunbeams.", f: "Rime « dreams / sunbeams » : appuyez la fin." },
+          { t: "Mama always told me « work », I kept that in my head,", f: "Petit décalage sur la citation." },
+          { t: "I control the payroll, but I'm reaching for the sky instead.", f: "Débit rapide au début, pose sur « sky »." },
+          { t: "No need to make noise when the numbers speak for you,", f: "Voix basse, assurée." },
+          { t: "Every month I close the payroll, every month I'm pushing through.", f: "Répétition « every month » sur le même rythme." }
+        ] },
+        { from: 'sc-flow-jollof', title: 'Jollof Sunday', lines: [
+          { t: "Sunday in the sunshine, music playing nice and slow,", f: "Débit souple, presque chanté." },
+          { t: "Jollof on the plate, laughing with the elders, you know.", f: "Sourire dans la voix." },
+          { t: "Ghana or Nigeria, the debate goes on for years,", f: "Ton taquin." },
+          { t: "I just keep on eating, I'm not getting into it, my dears.", f: "Trois petits blocs rapides." },
+          { t: "Dancing in the courtyard, the little ones put on a show,", f: "Énergie qui monte." },
+          { t: "Life is simple when you take your time, easy, nice and slow.", f: "Ralentissez vraiment sur « easy, nice and slow »." }
+        ] },
+        { from: 'sc-flow-excel', title: 'Spreadsheet egotrip', lines: [
+          { t: "My weapon's in the spreadsheet, every formula's a shot,", f: "Attaque franche, ton d'égotrip." },
+          { t: "I spot the variance in three clicks while the others still have not.", f: "Débit rapide, consonnes nettes." },
+          { t: "VLOOKUP in my left hand, pivot table in my right,", f: "« VLOOKUP » se dit « vi-lookup »." },
+          { t: "Budget going sideways? I bring it back in line tonight.", f: "Question puis réponse sèche." },
+          { t: "They talk about their feelings, I talk about the facts,", f: "Opposition « feelings » / « facts »." },
+          { t: "When I show them my numbers, nobody talks back.", f: "Pose finale, assurance." }
+        ] },
+        { from: 'sc-conv-tata', title: 'Family dinner: the awkward question', lines: [
+          { s: 'Auntie', t: "So, you, when's the wedding?", f: "Ton faussement innocent." },
+          { s: 'You', t: "Auntie, I just walked in, at least let me taste the thieb first.", f: "Esquive avec humour." },
+          { s: 'Auntie', t: "The thieb isn't going to find you a wife!", f: "Exclamation théâtrale." },
+          { s: 'You', t: "I'm in Ghana for work, I'm focusing on my career.", f: "Calme et poli." },
+          { s: 'Auntie', t: "A career is nice, but it won't call you « daddy ».", f: "Chute comique." },
+          { s: 'You', t: "I promise, the day it happens, you'll be the first one invited.", f: "Sourire, ton conciliant." }
+        ] },
+        { from: 'sc-conv-paie', title: 'Payroll meeting: this month’s variance', lines: [
+          { s: 'CFO', t: "Payroll is four percent over budget this month. What's going on?", f: "Ton direct, sans agressivité." },
+          { s: 'You', t: "The variance mainly comes from overtime on the harvest sites.", f: "Réponse factuelle, sans hésiter." },
+          { s: 'CFO', t: "Was that planned?", f: "Question courte." },
+          { s: 'You', t: "Partly. The budget planned for two weeks of peak activity; we had three because of the weather.", f: "Chiffres bien articulés." },
+          { s: 'CFO', t: "And next month?", f: "" },
+          { s: 'You', t: "I suggest hiring seasonal workers instead of adding more overtime: it's cheaper.", f: "Recommandation assurée." },
+          { s: 'CFO', t: "Send me the numbers by Friday.", f: "" }
+        ] },
+        { from: 'sc-conv-rap', title: 'Between friends: old school vs new school', lines: [
+          { s: 'Karim', t: "Honestly, old-school rap had more lyrics, more of a message.", f: "Ton de quelqu'un sûr de lui." },
+          { s: 'You', t: "Old school, sure, but the new generation has more melody and more energy.", f: "Concession puis contre-argument." },
+          { s: 'Karim', t: "Melody, fine, but what do you remember from the lyrics?", f: "Taquin." },
+          { s: 'You', t: "We don't listen the same way: back then you read the lyrics, now you feel the vibe.", f: "Opposition « back then » / « now »." },
+          { s: 'Karim', t: "So you admit there are no lyrics anymore!", f: "Triomphe exagéré." },
+          { s: 'You', t: "I admit nothing. There's a bit of everything, like in every era.", f: "Calme, dernier mot." }
+        ] }
+      ],
+      // Extraits déjà jumelés (même idée dans les deux langues)
+      scriptPairs: { 'sc-pres-codir': 'sc-en-dashboard', 'sc-pres-afterwork': 'sc-en-networking' },
+      // Versions françaises des extraits anglais d'origine
+      scriptsFR: [
+        { from: 'sc-en-lincoln', title: 'Discours de Gettysburg', source: 'Abraham Lincoln, 1863 — traduction française libre (domaine public)', lines: [
+          { t: "Il y a quatre-vingt-sept ans, nos pères ont fait naître sur ce continent une nation nouvelle,", f: "Débit solennel, voix grave." },
+          { t: "conçue dans la liberté et vouée à l'idée que tous les hommes sont créés égaux.", f: "Appuyez « liberté » et « égaux »." },
+          { t: "Nous sommes aujourd'hui engagés dans une grande guerre civile, qui met à l'épreuve la capacité de cette nation, ou de toute nation ainsi conçue et ainsi vouée, à durer.", f: "Phrase longue : respirez après « civile »." },
+          { t: "Nous sommes réunis sur un grand champ de bataille de cette guerre.", f: "Phrase courte, grave." },
+          { t: "…que le gouvernement du peuple, par le peuple, pour le peuple, ne disparaîtra pas de la Terre.", f: "Rythme ternaire « du / par le / pour le peuple »." }
+        ] },
+        { from: 'sc-en-makola', title: 'Marchander au marché de Makola', lines: [
+          { s: 'Vendeur', t: "Bonjour mon frère, bienvenue ! Tu cherches quoi ?", f: "Accueil chaleureux." },
+          { s: 'Toi', t: "Bonjour. C'est combien pour ces deux chemises ?", f: "Question simple et polie." },
+          { s: 'Vendeur', t: "Pour toi, trois cents cedis. Très bonne qualité.", f: "" },
+          { s: 'Toi', t: "Chale, trois cents c'est trop. Je peux faire cent cinquante.", f: "« Chale » = mon pote (Ghana). Ton détendu." },
+          { s: 'Vendeur', t: "Ah, mon frère, tu veux me tuer ! Disons deux cent vingt.", f: "Exagération théâtrale." },
+          { s: 'Toi', t: "Cent quatre-vingts, et je reviens la semaine prochaine avec mes amis.", f: "Liaison « mes_amis »." },
+          { s: 'Vendeur', t: "D'accord, d'accord. Cent quatre-vingts. Tu es un client coriace !", f: "" }
+        ] },
+        { from: 'sc-en-hr', title: 'Appel avec les RH', lines: [
+          { s: 'RH', t: "Bonjour, c'est Abena des RH. Tu as une minute pour parler du fichier de paie ?", f: "Se présenter clairement au téléphone." },
+          { s: 'Toi', t: "Bien sûr, vas-y. Il y a un problème avec les chiffres du mois ?", f: "Ton disponible." },
+          { s: 'RH', t: "Douze nouveaux saisonniers ne sont pas dans le système.", f: "" },
+          { s: 'Toi', t: "Merci de me le signaler. Tu peux m'envoyer leurs contrats aujourd'hui ?", f: "Réaction rapide et précise." },
+          { s: 'RH', t: "Oui, mais la date limite de paiement, c'est vendredi.", f: "" },
+          { s: 'Toi', t: "Pas de souci. Je mets le fichier à jour ce soir, et on fait une dernière vérification jeudi.", f: "Assurance tranquille." }
+        ] },
+        { from: 'sc-en-flow', title: 'Loin de la maison', lines: [
+          { t: "Parti de la banlieue, maintenant je bosse au bord de la mer,", f: "Rythme régulier, appuyez les rimes." },
+          { t: "J'apprends chaque jour, je trace ma route et je reste fier.", f: "Rime « mer / fier »." },
+          { t: "Une autre langue, mais la même faim au ventre,", f: "« faim au ventre » : voix plus basse." },
+          { t: "Chaque erreur, c'est une marche de plus vers le centre.", f: "Rime « ventre / centre »." },
+          { t: "La daronne au téléphone : « oublie pas de manger »,", f: "Ton complice." },
+          { t: "Je souris, j'lui dis qu'ici je tiens debout, t'inquiète, c'est réglé.", f: "Pose finale." }
+        ] }
+      ],
+
+      // Débats : sujets anglais (même ordre que les sujets français ; arguments en français)
+      debatesEN: [
+        "Full-time remote work hurts creativity and team spirit.",
+        "Smartphones should be banned for children under 16.",
+        "Online fame does more harm than good to the people who get it.",
+        "Artificial intelligence will create more skilled jobs than it destroys.",
+        "Schools should assess students only on skills, without numerical grades.",
+        "The four-day week should become the legal standard in every company.",
+        "In today's world, it's better to be an agile generalist than a hyper-specialist.",
+        "Social media platforms should be held editorially responsible for what their users post.",
+        "Luxury and conspicuous overconsumption have become morally indefensible.",
+        "In a negotiation, total transparency works better than strategic secrecy.",
+        "Free public transport is a false good idea, both ecologically and economically.",
+        "You should pay off all your debts before you start investing.",
+        "Keeping a detailed monthly budget is the key to financial freedom.",
+        "Credit is a tool for building wealth, not a trap.",
+        "Talking openly about money with your family and friends is a good thing.",
+        "You should keep your salaried job until your business pays you a full salary.",
+        "The best way to launch a business is to start small, without raising funds.",
+        "A very profitable niche business is better than a business aimed at the mass market.",
+        "An entrepreneur should delegate everything except the vision.",
+        "Productivity tools like Notion mostly give you the illusion of being productive.",
+        "Within five years, a personal AI assistant will be as essential as a smartphone.",
+        "Everyone should learn to build their own digital tools, even without being a developer.",
+        "Today, speaking English is more useful than an extra degree.",
+        "To learn a language, immersion is better than classes.",
+        "Today's French rap is better than the rap of the 2000s.",
+        "TV series about cartels and drug dealers glorify crime.",
+        "A VIE abroad does more for a career than two years in a job in France.",
+        "The diaspora has a decisive role to play in West Africa's development.",
+        "Ghanaian jollof is better than Nigerian jollof.",
+        "Management control is a strategic job, not just a numbers job."
+      ],
+
+      // Zero Filler : sujets anglais (même ordre) + quelques conseils adaptés à l'anglais
+      zeroEN: [
+        "Explain why your favourite book, film or series is worth watching, without a single filler word.",
+        "Describe your ideal morning routine and why it improves your focus.",
+        "Present one skill everyone should learn before the age of 25.",
+        "Tell the story of a trip, a surprise or a memorable moment as if you were on stage.",
+        "Explain how an everyday object or technology works to a ten-year-old.",
+        "Give three practical tips to someone who doesn't dare speak up in meetings.",
+        "Defend the value of getting bored now and then in a hyperconnected world.",
+        "If you had to start a small business tomorrow with 500 euros, what exactly would you do?",
+        "Explain which human quality you admire most in a friend or colleague.",
+        "Sum up the most useful thing you've learned over the past twelve months.",
+        "Explain your method for tracking your income and expenses every month.",
+        "Give your three golden rules for never ending the month in the red.",
+        "Explain compound interest to someone who knows nothing about it.",
+        "Present your business as if you were talking to a future partner.",
+        "Tell the story of your first customer or your first sale.",
+        "Explain why you built your own speaking practice app.",
+        "Explain to a friend how Notion can help them get organised.",
+        "Describe three ways artificial intelligence has changed the way you work.",
+        "Explain why you're learning English and what it will bring you.",
+        "Present a goal you want to reach by the end of 2027 and your plan to get there.",
+        "Present your favourite series without giving away the ending.",
+        "Tell the story of your arrival in Ghana, from day one to today.",
+        "Explain why an artist you're listening to right now deserves to be discovered.",
+        "Describe a West African dish you love and how it's made.",
+        "Explain what payroll is to your grandmother.",
+        "Defend the idea that growing up between two cultures is a professional advantage."
+      ],
+      zeroHintsEN: {
+        1: "Connecteurs nets : « First », « Then », « Finally ».",
+        2: "Annoncez dès le départ : « If I had to pick just one skill, it would be… »",
+        5: "Numérotez à voix haute : « First tip… Second tip… »",
+        11: "Numérotez : « Rule number one… »",
+        23: "Étapes nettes : « First… then… finally… »"
+      },
+
+      // Interview : versions anglaises des questions françaises (index → question + relances)
+      interviewEN: {
+        1: { q: "Tell me about a time you had to convince someone who was reluctant or difficult.", fu: ["What would you have done if they had kept saying no?", "Do you feel you gave away too much to get that agreement?", "How did you check that they were genuinely on board over time?"] },
+        2: { q: "What is your biggest professional or personal failure, and what did you change afterwards?", fu: ["At what exact moment could you have seen that things were going wrong?", "Did that failure make you so cautious that it held you back?", "How did you announce that setback to the people affected?"] },
+        3: { q: "Explain your project or business as if you were talking to a busy reader, in 60 seconds.", fu: ["In one sentence, what really makes you different from what already exists?", "What is the biggest risk that could make this project fail this year?", "Who is this project definitely not for?"] },
+        4: { q: "You're a guest on a podcast: which common myth in your field would you like to debunk?", fu: ["Did you ever believe that myth yourself? What changed your mind?", "Isn't that a bit provocative to say to beginners?", "Concretely, what first step do you recommend for tomorrow morning?"] },
+        5: { q: "You don't exactly have the typical profile we were looking for. Why are you applying?", fu: ["How many weeks will you need to be fully autonomous on the technical side?", "Aren't you afraid of being bored, or overwhelmed at the start?", "Give me a precise example of a complex topic you mastered in record time."] },
+        6: { q: "Why did you leave — or why do you want to leave — your previous job or project?", fu: ["Did you try to fix those issues internally before thinking of leaving?", "How can I be sure you won't leave us for the same reasons in a year?", "What did you miss the most, day to day?"] },
+        7: { q: "I find your proposal too ambitious and unrealistic given the deadline. How can you reassure me?", fu: ["If you had to cut 30% of the scope to meet the deadline, what would you drop first?", "What is your plan B if something major goes wrong halfway through?", "What figures is your estimate based on?"] },
+        8: { q: "How do you react when two managers or clients give you completely conflicting priorities?", fu: ["And if neither of them is willing to give way?", "Have you ever had to say a clear « no » to a key client?", "How do you communicate a possible delay without losing their trust?"] },
+        9: { q: "People online often say you oversimplify complex topics. What's your answer?", fu: ["Where do you draw the line between making a topic exciting and being sensationalist?", "Can you give me an example of an important nuance you added recently?", "How do you handle harsh criticism in the comments?"] },
+        13: { q: "How do you use artificial intelligence every day without becoming dependent on it?", fu: ["Give me an example where AI got it wrong. How did you notice?", "Which task would you never hand over to an AI?", "How much time do you think you save each week?"] },
+        14: { q: "A banker is hesitant to give you a loan for your business. Convince them.", fu: ["What happens if your sales drop by half for six months?", "What guarantees can you offer?", "Why not finance this project yourself?"] },
+        15: { q: "An unhappy customer calls you: their order is late and they're threatening to criticise you on social media. What do you say?", fu: ["They demand a full refund right now. What's your answer?", "How do you make sure this doesn't happen again?", "And what if they've already posted a bad review?"] },
+        23: { q: "What is your experience in Ghana teaching you that you wouldn't have learned in France?", fu: ["What was the hardest thing when you arrived?", "How did you adapt to working with the local team?", "What will you take from this experience into your next job?"] }
+      },
+      // Questions anglaises existantes qui sont déjà la version anglaise d'une question française
+      interviewPairs: { 0: 16, 10: 18, 11: 20, 12: 19, 22: 24 },
+      // Versions françaises des questions anglaises d'origine (index → contenu)
+      interviewFR: {
+        17: { cat: "Entretien d'embauche", q: "Décrivez votre journée type, du matin au soir.", structure: "D'abord… Ensuite… Après ça… Enfin… (connecteurs de temps).", fu: ["Quel est le meilleur moment de votre journée ?", "Qu'aimeriez-vous changer dans votre routine ?", "Comment restez-vous organisé ?"] },
+        21: { cat: "Pitch & Média", q: "Convainquez-moi qu'apprendre une nouvelle langue à l'âge adulte vaut l'effort.", structure: "Thèse claire → 2 arguments avec exemple → conclusion : « C'est pour ça que… »", fu: ["Mais la traduction par IA n'est-elle pas suffisante aujourd'hui ?", "Combien de temps consacrez-vous à l'anglais chaque semaine ?", "Qu'est-ce qui a été le plus difficile pour vous ?"] },
+        25: { cat: "Entrepreneur & Projets", q: "Qu'est-ce qui vous a le plus surpris en arrivant au Ghana ?", structure: "Quand je suis arrivé… → J'ai été surpris par… → Aujourd'hui, je…", fu: ["Quel est votre plat ghanéen préféré ?", "Avez-vous appris quelques mots de twi ?", "Qu'est-ce qui vous manque le plus de la France ?"] },
+        26: { cat: "Pitch & Média", q: "Parlez-moi d'une série que vous adorez, sans dévoiler la fin.", structure: "Ça parle de… → Le personnage principal… → Il faut la regarder parce que…", fu: ["Quel est votre personnage préféré, et pourquoi ?", "Est-elle meilleure que les films du même genre ?", "La conseilleriez-vous à vos parents ?"] }
+      },
+
+      // Connecteurs anglais (la liste reste commune, chaque connecteur porte sa langue)
+      powerPhrasesEN: [
+        { phrase: "On the other hand, …", tag: "Nuance", lang: 'en' },
+        { phrase: "Let me give you a concrete example:", tag: "Preuve", lang: 'en' },
+        { phrase: "The real issue here is…", tag: "Constat", lang: 'en' },
+        { phrase: "There are three key reasons for this:", tag: "Structure", lang: 'en' },
+        { phrase: "To put it simply, …", tag: "Clarté", lang: 'en' },
+        { phrase: "That being said, …", tag: "Nuance", lang: 'en' },
+        { phrase: "At the end of the day, what really matters is…", tag: "Conclusion", lang: 'en' },
+        { phrase: "Let's not confuse correlation with causation.", tag: "Esprit critique", lang: 'en' }
+      ],
+      // Tics anglais (ajoutés à la liste commune)
+      fillersEN: ['um', 'uh', 'like', 'you know', 'basically', 'actually', 'i mean']
+    };
+
+    // Construit les versions FR / EN de chaque exercice à partir des listes ci-dessus
+    (function buildBilingualContent() {
+      const isEn = (x) => String(x.lang || 'fr-FR').startsWith('en');
+      const fail = (what) => console.warn('[Anitché] traduction manquante : ' + what);
+
+      // 1. Phrases d'échauffement
+      const frPhr = SHADOWING_EXERCISES.filter(e => !isEn(e));
+      const enPhr = SHADOWING_EXERCISES.filter(isEn);
+      enPhr.forEach((e, i) => { e.category = I18N.enPhraseCats[i] || 'Débit normal'; });
+      frPhr.forEach((e, i) => {
+        const t = I18N.shadowPhrasesEN[i];
+        if (!t) return fail('phrase ' + i);
+        SHADOWING_EXERCISES.push({ category: e.category, difficulty: e.difficulty, lang: 'en-US', ...t });
+      });
+      enPhr.forEach((e, i) => {
+        const t = I18N.shadowPhrasesFR[i];
+        if (!t) return fail('phrase EN ' + i);
+        SHADOWING_EXERCISES.push({ category: e.category, difficulty: e.difficulty, lang: 'fr-FR', ...t });
+      });
+
+      // 2. Extraits
+      SHADOWING_SCRIPTS.forEach(sc => { if (sc.category === 'Anglais 🇬🇧') sc.category = sc.type; });
+      const byId = Object.fromEntries(SHADOWING_SCRIPTS.map(sc => [sc.id, sc]));
+      const addCounterpart = (tr, lang) => {
+        const base = byId[tr.from];
+        if (!base) return fail('extrait ' + tr.from);
+        SHADOWING_SCRIPTS.push({
+          ...base,
+          id: `${base.id}-${lang.slice(0, 2)}`,
+          lang,
+          title: tr.title,
+          source: tr.source || base.source,
+          rate: lang === 'en-US' && base.difficulty === 'Facile' ? 0.95 : base.rate,
+          lines: tr.lines
+        });
+      };
+      I18N.scriptsEN.forEach(tr => addCounterpart(tr, 'en-US'));
+      I18N.scriptsFR.forEach(tr => addCounterpart(tr, 'fr-FR'));
+
+      // 3. Débats
+      const frDeb = [...DEBATE_TOPICS];
+      frDeb.forEach((d, i) => {
+        const t = I18N.debatesEN[i];
+        if (!t) return fail('débat ' + i);
+        DEBATE_TOPICS.push({ ...d, topic: t, lang: 'en-US' });
+      });
+
+      // 4. Zero Filler
+      const frZero = [...ZERO_FILLER_TOPICS];
+      frZero.forEach((z, i) => {
+        const t = I18N.zeroEN[i];
+        if (!t) return fail('zero filler ' + i);
+        ZERO_FILLER_TOPICS.push({ ...z, topic: t, hint: I18N.zeroHintsEN[i] || z.hint, lang: 'en-US' });
+      });
+
+      // 5. Interview
+      const all = [...INTERVIEW_QUESTIONS];
+      all.forEach((q, i) => {
+        if (isEn(q)) {
+          const frIdx = Object.keys(I18N.interviewPairs).find(k => I18N.interviewPairs[k] === i);
+          if (frIdx !== undefined) q.category = all[frIdx].category;
+          const fr = I18N.interviewFR[i];
+          if (fr) {
+            q.category = fr.cat;
+            INTERVIEW_QUESTIONS.push({ category: fr.cat, difficulty: q.difficulty, question: fr.q, structure: fr.structure, followUps: fr.fu, lang: 'fr-FR' });
+          } else if (frIdx === undefined) fail('interview EN ' + i);
+        } else {
+          if (I18N.interviewPairs[i] !== undefined) return;
+          const en = I18N.interviewEN[i];
+          if (!en) return fail('interview ' + i);
+          INTERVIEW_QUESTIONS.push({ ...q, question: en.q, followUps: en.fu, lang: 'en-US' });
+        }
+      });
+
+      // 6. Parcours : le parcours anglais disparaît, chaque parcours suit la langue choisie
+      const engIdx = GUIDED_TRAILS.findIndex(t => t.id === 'trail-english');
+      if (engIdx >= 0) GUIDED_TRAILS.splice(engIdx, 1);
+    })();
+
     const ALL_SHADOWING_SCRIPTS = [...SHADOWING_SCRIPTS, ...buildWarmupScripts()];
 
-    const DEFAULT_FILLERS = ['euh', 'du coup', 'en fait', 'genre', 'voilà', 'basiquement', 'tu vois'];
+    const DEFAULT_FILLERS = ['euh', 'du coup', 'en fait', 'genre', 'voilà', 'basiquement', 'tu vois', ...I18N.fillersEN];
 
     const DEFAULT_POWER_PHRASES = [
       { phrase: "Force est de constater que...", tag: "Constat" },
@@ -1999,7 +2394,7 @@
       { phrase: "À l'inverse, si l'on se place du point de vue de...", tag: "Perspective" },
       { phrase: "Trois arguments majeurs étayent cette position :", tag: "Structure" },
       { phrase: "Gardons-nous de confondre corrélation et causalité.", tag: "Esprit critique" }
-    ];
+    ].map(p => ({ ...p, lang: 'fr' })).concat(I18N.powerPhrasesEN);
 
     /* =========================================================================
        2. ÉTAT GLOBAL & PERSISTANCE LOCALSTORAGE
@@ -2021,7 +2416,7 @@
       customTopics: [], // { id, mode, difficulty, text, hint, category }
       completedTrailSteps: [],
       history: [], // { id, date, mode, topic, difficulty, durationSec, ratings, notes, extraInfo }
-      activeVersionId: 'ver-v1-3',
+      activeVersionId: 'ver-v1-4',
       versions: [],
       topicSeen: {}
     };
@@ -2128,6 +2523,29 @@
       };
     }
 
+    const V14_CHANGELOG = [
+      'Interrupteur 🇫🇷 Français / 🇬🇧 English mémorisé : il s’applique aux 4 modes, au tirage Surprise et aux parcours',
+      'Chaque exercice existe dans les deux langues (extraits, débats, interviews, Zero Filler) ; les conseils restent en français',
+      '« Anglais » n’est plus un thème à part ; le parcours « Speaking English » est remplacé par les parcours bilingues',
+      'Progression des parcours séparée par langue ; langue affichée dans l’historique et les sujets perso',
+      'Tics anglais (um, like, you know…) dans la liste commune ; connecteurs étiquetés FR / EN, tirés dans la langue du débat'
+    ];
+
+    function buildBuiltinV14Version(snapshot) {
+      return {
+        id: 'ver-v1-4',
+        tag: 'v1.4',
+        name: 'Français / English',
+        status: 'active',
+        locked: true,
+        createdAt: '2026-12-12T12:00:00.000Z',
+        changelog: [...V14_CHANGELOG],
+        modules: ['Shadowing', 'Débat', 'Interview', 'Zero Filler', 'Parcours', 'Progression', 'Transcription', 'FR / EN'],
+        snapshot: snapshot || JSON.parse(JSON.stringify(buildBaselineV1Version().snapshot)),
+        htmlArchive: null
+      };
+    }
+
     function buildBuiltinVersions() {
       const v10 = buildBaselineV1Version();
       v10.status = 'archived';
@@ -2135,10 +2553,63 @@
       v11.status = 'archived';
       const v12 = buildBuiltinV12Version();
       v12.status = 'archived';
-      return [buildBuiltinV13Version(), v12, v11, v10];
+      const v13 = buildBuiltinV13Version();
+      v13.status = 'archived';
+      return [buildBuiltinV14Version(), v13, v12, v11, v10];
     }
 
     let appState = loadState();
+
+    /* ----- Langue d'entraînement (FR / EN), mémorisée ----- */
+    function currentLang() { return appState.settings.trainLang === 'en' ? 'en' : 'fr'; }
+    function langOf(item) { return String(item.lang || 'fr-FR').startsWith('en') ? 'en' : 'fr'; }
+    function inCurrentLang(item) { return langOf(item) === currentLang(); }
+    function trailKey(stepId, lang = currentLang()) { return `${stepId}@${lang}`; }
+
+    function langSwitchHtml() {
+      const lang = currentLang();
+      const btn = (val, label) => `
+        <button type="button" onclick="setTrainLang('${val}')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
+          lang === val ? 'bg-indigo-500 text-white shadow' : 'text-zinc-400 hover:text-white'
+        }">${label}</button>`;
+      return `<div class="inline-flex items-center gap-1 p-1 rounded-xl bg-card border border-borderSubtle" role="group" aria-label="Langue">
+        ${btn('fr', '🇫🇷 Français')}${btn('en', '🇬🇧 English')}
+      </div>`;
+    }
+
+    function renderLangSwitches() {
+      document.querySelectorAll('.lang-switch-slot').forEach(el => { el.innerHTML = langSwitchHtml(); });
+    }
+
+    function setTrainLang(lang) {
+      if (lang !== 'fr' && lang !== 'en') return;
+      appState.settings.trainLang = lang;
+      saveState();
+      renderLangSwitches();
+      if (!document.getElementById('view-train').classList.contains('hidden')) renderSessionConfigPanel();
+      if (!document.getElementById('view-trails').classList.contains('hidden')) renderTrailsView();
+      const sel = document.getElementById('customTopicLang');
+      if (sel) sel.value = lang;
+      showToast(lang === 'en' ? 'Exercices en anglais 🇬🇧' : 'Exercices en français 🇫🇷', 'info');
+    }
+
+    // Mise à niveau v1.4 des données existantes (une seule fois)
+    (function migrateToBilingual() {
+      const st = appState.settings;
+      if (st.bilingualMigrated) return;
+      // Tics anglais ajoutés à la liste commune
+      I18N.fillersEN.forEach(w => { if (!appState.fillerWords.includes(w)) appState.fillerWords.push(w); });
+      // Connecteurs : les anciens sont français, on ajoute les anglais
+      appState.powerPhrases = appState.powerPhrases.map(p => ({ ...p, lang: p.lang || 'fr' }));
+      I18N.powerPhrasesEN.forEach(p => { if (!appState.powerPhrases.some(x => x.phrase === p.phrase)) appState.powerPhrases.push({ ...p }); });
+      // Parcours : la progression existante compte pour le français ; l'ancien parcours anglais est retiré
+      appState.completedTrailSteps = (appState.completedTrailSteps || [])
+        .filter(id => !String(id).startsWith('t4-'))
+        .map(id => String(id).includes('@') ? id : `${id}@fr`);
+      st.trainLang = st.trainLang || 'fr';
+      st.bilingualMigrated = true;
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (e) {}
+    })();
 
     function loadState() {
       try {
@@ -2147,7 +2618,7 @@
         if (!raw) {
           const fresh = JSON.parse(JSON.stringify(defaultState));
           fresh.versions = buildBuiltinVersions();
-          fresh.activeVersionId = 'ver-v1-3';
+          fresh.activeVersionId = 'ver-v1-4';
           return fresh;
         }
         const parsed = JSON.parse(raw);
@@ -2163,7 +2634,8 @@
         const needsV11 = !versions.some(v => v.id === 'ver-v1-1');
         const needsV12 = !versions.some(v => v.id === 'ver-v1-2');
         const needsV13 = !versions.some(v => v.id === 'ver-v1-3');
-        if (needsV11 || needsV12 || needsV13) {
+        const needsV14 = !versions.some(v => v.id === 'ver-v1-4');
+        if (needsV11 || needsV12 || needsV13 || needsV14) {
           const migrationSnapshot = {
             settings: { ...defaultState.settings, ...(parsed.settings || {}) },
             fillerWords: Array.isArray(parsed.fillerWords) ? [...parsed.fillerWords] : [...DEFAULT_FILLERS],
@@ -2184,8 +2656,13 @@
             v12.status = 'archived';
             versions.unshift(v12);
           }
-          if (needsV13) versions.unshift(buildBuiltinV13Version(migrationSnapshot));
-          activeId = 'ver-v1-3';
+          if (needsV13) {
+            const v13 = buildBuiltinV13Version(JSON.parse(JSON.stringify(migrationSnapshot)));
+            v13.status = 'archived';
+            versions.unshift(v13);
+          }
+          if (needsV14) versions.unshift(buildBuiltinV14Version(migrationSnapshot));
+          activeId = 'ver-v1-4';
         }
 
         return {
@@ -2352,6 +2829,7 @@
     }
 
     function renderHomeView() {
+      renderLangSwitches();
       const stats = computeStats();
       document.getElementById('statSessions').textContent = stats.totalSessions;
       document.getElementById('statMinutes').textContent = `${stats.totalMin} min`;
@@ -2407,6 +2885,7 @@
     }
 
     function renderTrainView() {
+      renderLangSwitches();
       const tabs = document.getElementById('trainModeTabs');
       tabs.innerHTML = Object.values(MODES_META).map(m => {
         const active = configState.mode === m.id;
@@ -2485,7 +2964,7 @@
           </div>
         `;
       } else if (configState.mode === 'interview') {
-        const cats = ['Toutes', "Entretien d'embauche", 'Pitch & Média', 'Hot Seat (Déstabilisant)', 'Entrepreneur & Projets', 'English 🇬🇧'];
+        const cats = ['Toutes', "Entretien d'embauche", 'Pitch & Média', 'Hot Seat (Déstabilisant)', 'Entrepreneur & Projets'];
         modeSpecificOptions = `
           <div class="pt-2 border-t border-borderSubtle/70">
             <label class="block text-xs font-semibold text-zinc-300 mb-2">Catégorie de questions</label>
@@ -2701,16 +3180,14 @@
       return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
     }
 
-    const ENGLISH_CATEGORIES = ['Anglais 🇬🇧', 'English 🇬🇧'];
-
     // Construit la liste des sujets possibles selon les réglages (mode, catégorie, difficulté)
     function getExercisePool(mode = configState.mode) {
       const { difficulty, interviewCategory, shadowingCategory, debateCategory } = configState;
-      const customForMode = (appState.customTopics || []).filter(t => t.mode === mode);
+      const customForMode = (appState.customTopics || []).filter(t => t.mode === mode && inCurrentLang(t));
+      const lang = currentLang();
+      const L = (items) => items.filter(e => langOf(e) === lang);
       const byCategory = (items, chosen) => items.filter(e =>
-        chosen === 'Toutes' || chosen === 'Tous' || !chosen
-          ? !ENGLISH_CATEGORIES.includes(e.category) // l'anglais se choisit explicitement
-          : e.category === chosen
+        chosen === 'Toutes' || chosen === 'Tous' || !chosen ? true : e.category === chosen
       );
       const byDifficulty = (items) => {
         const filtered = items.filter(e => e.difficulty === difficulty);
@@ -2720,44 +3197,48 @@
       if (mode === 'shadowing') {
         const customMapped = customForMode.map(c => ({
           id: 'custom-' + c.id,
-          type: 'Perso', category: 'Perso', difficulty: c.difficulty, lang: 'fr-FR',
+          type: 'Perso', category: 'Perso', difficulty: c.difficulty, lang: c.lang || 'fr-FR',
           title: c.text.length > 60 ? c.text.slice(0, 60) + '…' : c.text,
           source: 'Votre sujet personnalisé',
           lines: splitIntoLines(c.text).map(t => ({ t, f: c.hint || '' }))
         }));
-        let pool = byCategory([...ALL_SHADOWING_SCRIPTS, ...customMapped], shadowingCategory);
-        if (!pool.length) pool = [...ALL_SHADOWING_SCRIPTS];
+        let pool = byCategory([...L(ALL_SHADOWING_SCRIPTS), ...customMapped], shadowingCategory);
+        if (!pool.length) pool = L(ALL_SHADOWING_SCRIPTS);
         return { pool: byDifficulty(pool), keyOf: e => e.id };
       }
       if (mode === 'debate') {
         const customMapped = customForMode.map(c => ({
-          topic: c.text, category: 'Perso', difficulty: c.difficulty,
+          topic: c.text, category: 'Perso', difficulty: c.difficulty, lang: c.lang || 'fr-FR',
           proHint: c.hint || 'Structurez 2 arguments concrets en faveur de cette thèse et illustrez par un exemple.',
           conHint: c.hint || 'Identifiez les limites pratiques de cette thèse et proposez une alternative nuancée.'
         }));
-        let pool = byCategory([...DEBATE_TOPICS, ...customMapped], debateCategory || 'Tous');
-        if (!pool.length) pool = [...DEBATE_TOPICS];
+        let pool = byCategory([...L(DEBATE_TOPICS), ...customMapped], debateCategory || 'Tous');
+        if (!pool.length) pool = L(DEBATE_TOPICS);
         return { pool: byDifficulty(pool), keyOf: e => e.topic };
       }
       if (mode === 'interview') {
         const customMapped = customForMode.map(c => ({
-          category: 'Perso', difficulty: c.difficulty, question: c.text,
+          category: 'Perso', difficulty: c.difficulty, question: c.text, lang: c.lang || 'fr-FR',
           structure: c.hint || 'Constat clair → Exemple concret vécu → Bénéfice ou leçon retenue.',
-          followUps: [
+          followUps: langOf(c) === 'en' ? [
+            "Can you give me an even more precise example, with numbers?",
+            "What would you do differently, looking back?",
+            "How would you sum up your position in one sentence?"
+          ] : [
             "Pouvez-vous me donner un exemple encore plus précis et chiffré ?",
             "Qu'auriez-vous fait différemment avec le recul ?",
             "Comment résumeriez-vous votre position en une seule phrase ?"
           ]
         }));
-        let pool = byCategory([...INTERVIEW_QUESTIONS, ...customMapped], interviewCategory);
-        if (!pool.length) pool = [...INTERVIEW_QUESTIONS];
+        let pool = byCategory([...L(INTERVIEW_QUESTIONS), ...customMapped], interviewCategory);
+        if (!pool.length) pool = L(INTERVIEW_QUESTIONS);
         return { pool: byDifficulty(pool), keyOf: e => e.question };
       }
       const customMapped = customForMode.map(c => ({
-        topic: c.text, category: 'Perso',
+        topic: c.text, category: 'Perso', lang: c.lang || 'fr-FR',
         hint: c.hint || 'Ralentissez votre débit et remplacez chaque hésitation par un silence assumé.'
       }));
-      return { pool: [...ZERO_FILLER_TOPICS, ...customMapped], keyOf: e => e.topic };
+      return { pool: [...L(ZERO_FILLER_TOPICS), ...customMapped], keyOf: e => e.topic };
     }
 
     /* ----- Tirage anti-répétition -----
@@ -2826,12 +3307,13 @@
 
       if (mode === 'debate') {
         const side = debateSide === 'RANDOM' ? (Math.random() < 0.5 ? 'POUR' : 'CONTRE') : debateSide;
-        const connector = configState.debateIncludeConnector && appState.powerPhrases.length
-          ? appState.powerPhrases[Math.floor(Math.random() * appState.powerPhrases.length)].phrase
+        const phrases = appState.powerPhrases.filter(p => (p.lang || 'fr') === langOf(item));
+        const connector = configState.debateIncludeConnector && phrases.length
+          ? phrases[Math.floor(Math.random() * phrases.length)].phrase
           : null;
         return {
           topicKey: key,
-          lang: 'fr-FR',
+          lang: item.lang || 'fr-FR',
           title: item.topic,
           subtitle: "Défendez votre camp avec structure, même si ce n'est pas votre opinion personnelle.",
           side,
@@ -2858,7 +3340,7 @@
 
       return {
         topicKey: key,
-        lang: 'fr-FR',
+        lang: item.lang || 'fr-FR',
         title: item.topic,
         subtitle: "Éliminez tous les mots parasites ci-dessous. Remplacez-les par un silence calme.",
         hint: item.hint,
@@ -3725,6 +4207,7 @@
         durationSec: spokenSec,
         extraInfo,
         trailStepId: activeSession.trailStepId,
+        lang: activeSession.payload.lang || 'fr-FR',
         wpm: activeSession.wordCount >= 5 ? wpm : null,
         fillerCount: activeSession.mode === 'zerofiller' ? activeSession.payload.fillerCount : null,
         transcript: activeSession.transcript.slice(0, 4000),
@@ -3793,9 +4276,10 @@
        ========================================================================= */
 
     function renderTrailsView() {
+      renderLangSwitches();
       const container = document.getElementById('trailsContainer');
       container.innerHTML = GUIDED_TRAILS.map(trail => {
-        const doneCount = trail.steps.filter(s => appState.completedTrailSteps.includes(s.id)).length;
+        const doneCount = trail.steps.filter(s => appState.completedTrailSteps.includes(trailKey(s.id))).length;
         const pct = Math.round((doneCount / trail.steps.length) * 100);
 
         return `
@@ -3814,7 +4298,7 @@
 
             <div class="space-y-2.5">
               ${trail.steps.map((step, idx) => {
-                const isDone = appState.completedTrailSteps.includes(step.id);
+                const isDone = appState.completedTrailSteps.includes(trailKey(step.id));
                 return `
                   <div class="p-3.5 rounded-2xl bg-card border ${isDone ? 'border-emerald-500/40' : 'border-borderSubtle'} flex items-center justify-between gap-3">
                     <div class="flex items-start gap-2.5 min-w-0">
@@ -3839,9 +4323,10 @@
     }
 
     function toggleTrailStep(stepId) {
-      const idx = appState.completedTrailSteps.indexOf(stepId);
+      const key = trailKey(stepId);
+      const idx = appState.completedTrailSteps.indexOf(key);
       if (idx >= 0) appState.completedTrailSteps.splice(idx, 1);
-      else appState.completedTrailSteps.push(stepId);
+      else appState.completedTrailSteps.push(key);
       saveState();
       renderTrailsView();
     }
@@ -3854,9 +4339,10 @@
       configState.difficulty = step.difficulty;
       configState.prepTime = step.prep;
       configState.speakTime = step.speak;
-      configState.trailStepId = step.id;
-      configState.shadowingCategory = step.mode === 'shadowing' ? (step.category || 'Toutes') : configState.shadowingCategory;
-      configState.interviewCategory = step.mode === 'interview' ? (step.category || 'Toutes') : configState.interviewCategory;
+      configState.trailStepId = trailKey(step.id);
+      configState.shadowingCategory = 'Toutes';
+      configState.interviewCategory = 'Toutes';
+      configState.debateCategory = 'Tous';
       launchConfiguredSession();
     }
 
@@ -3865,6 +4351,8 @@
        ========================================================================= */
 
     function renderWordsView() {
+      const langSel = document.getElementById('customTopicLang');
+      if (langSel) langSel.value = currentLang();
       const fillersList = document.getElementById('fillerWordsList');
       fillersList.innerHTML = appState.fillerWords.map((word, idx) => `
         <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-200 text-xs font-semibold">
@@ -3878,6 +4366,7 @@
         <div class="p-3 rounded-xl bg-card border border-borderSubtle flex items-center justify-between gap-3">
           <div>
             <span class="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-violet-500/20 text-violet-300 font-semibold">${escapeHtml(item.tag || 'Expression')}</span>
+            <span class="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-surface text-zinc-300 font-semibold">${(item.lang || 'fr') === 'en' ? '🇬🇧 EN' : '🇫🇷 FR'}</span>
             <p class="text-xs sm:text-sm text-zinc-200 mt-1">« ${escapeHtml(item.phrase)} »</p>
           </div>
           <button onclick="removePowerPhrase(${idx})" class="text-zinc-500 hover:text-rose-400 text-xs px-2">✕</button>
@@ -3910,6 +4399,7 @@
             <div class="space-y-1 min-w-0">
               <div class="flex items-center gap-2">
                 <span class="text-[11px] font-bold text-indigo-300">${meta.icon} ${meta.name}</span>
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-surface text-zinc-300">${langOf(t) === 'en' ? '🇬🇧 EN' : '🇫🇷 FR'}</span>
                 <span class="text-[10px] px-2 py-0.5 rounded bg-surface text-zinc-400">${escapeHtml(t.difficulty)}</span>
               </div>
               <p class="text-xs sm:text-sm font-medium text-white">${escapeHtml(t.text)}</p>
@@ -3927,12 +4417,14 @@
       const difficulty = document.getElementById('customTopicDifficulty').value;
       const text = document.getElementById('customTopicText').value.trim();
       const hint = document.getElementById('customTopicHint').value.trim();
+      const lang = document.getElementById('customTopicLang').value === 'en' ? 'en-US' : 'fr-FR';
       if (!text) return;
 
       appState.customTopics.unshift({
         id: 'ct-' + Date.now(),
         mode,
         difficulty,
+        lang,
         text,
         hint
       });
@@ -3985,7 +4477,7 @@
       const input = document.getElementById('newPhraseInput');
       const val = input.value.trim();
       if (!val) return;
-      appState.powerPhrases.unshift({ phrase: val, tag: 'Perso' });
+      appState.powerPhrases.unshift({ phrase: val, tag: 'Perso', lang: currentLang() });
       saveState();
       renderWordsView();
       input.value = '';
@@ -4841,6 +5333,7 @@
             <div class="space-y-1.5 min-w-0">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="px-2.5 py-0.5 rounded-lg bg-indigo-500/15 text-indigo-300 text-xs font-bold">${meta.icon} ${meta.name}</span>
+                <span class="text-xs">${String(s.lang || 'fr-FR').startsWith('en') ? '🇬🇧' : '🇫🇷'}</span>
                 <span class="text-xs text-zinc-500">${dateFormatted}</span>
                 <span class="text-xs text-zinc-400">• ${escapeHtml(s.difficulty)}</span>
               </div>
@@ -4971,7 +5464,7 @@
             customTopics: Array.isArray(parsed.customTopics) ? parsed.customTopics : [],
             completedTrailSteps: Array.isArray(parsed.completedTrailSteps) ? parsed.completedTrailSteps : [],
             history: Array.isArray(parsed.history) ? parsed.history : [],
-            activeVersionId: parsed.activeVersionId || 'ver-v1-3',
+            activeVersionId: parsed.activeVersionId || 'ver-v1-4',
             topicSeen: parsed.topicSeen && typeof parsed.topicSeen === 'object' ? parsed.topicSeen : {},
             versions: Array.isArray(parsed.versions) && parsed.versions.length ? parsed.versions : buildBuiltinVersions()
           };
@@ -5005,13 +5498,13 @@
 
       appState = JSON.parse(JSON.stringify(defaultState));
       appState.versions = buildBuiltinVersions();
-      appState.activeVersionId = 'ver-v1-3';
+      appState.activeVersionId = 'ver-v1-4';
       saveState();
       resetConfirmArmed = false;
       btn.textContent = "Réinitialiser";
       renderSettingsView();
       updateSidebarGoal();
-      showToast("Application réinitialisée sur v1.3.", "info");
+      showToast("Application réinitialisée sur v1.4.", "info");
     }
 
     /* =========================================================================

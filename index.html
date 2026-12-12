@@ -110,7 +110,7 @@
             <div class="flex items-center gap-2">
               <h1 class="font-bold text-base tracking-tight text-white leading-none">Anitché</h1>
               <button onclick="switchView('versions')" id="sidebarVersionBadge" title="Ouvrir la bibliothèque des versions" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-500/40 text-indigo-300 hover:bg-indigo-500/35 transition">
-                v1.4
+                v1.5
               </button>
             </div>
             <p class="text-xs text-zinc-400 mt-1">Éloquence &amp; Répartie</p>
@@ -199,7 +199,7 @@
               <span>⚡ SALLE D'ENTRAÎNEMENT VOCAL</span>
             </div>
             <button onclick="switchView('versions')" id="homeActiveVersionPill" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold hover:bg-emerald-500/25 transition">
-              <span>🗂️ Version active : v1.4</span>
+              <span>🗂️ Version active : v1.5</span>
             </button>
           </div>
           <h2 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
@@ -804,6 +804,8 @@
   </main>
 
   <!-- ==================== LOGIQUE APPLICATIVE JAVASCRIPT ==================== -->
+  <!-- Pack de contenu (extraits, débats, interviews, Zero Filler) -->
+  <script src="packs.js"></script>
   <script>
     // Copie propre du document capturée AVANT tout rendu dynamique (sert aux archives HTML des versions)
     const PRISTINE_HTML = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
@@ -1553,7 +1555,7 @@
        (aucune parole de chanson ni réplique de film/série reproduite)
        ========================================================================= */
 
-    const SHADOWING_TYPES = ['Toutes', 'Discours', 'Monologue', 'Flow', 'Conversation', 'Présentation', 'Échauffement'];
+    const SHADOWING_TYPES = ['Toutes', 'Discours', 'Classique', 'Monologue', 'Flow', 'Conversation', 'Présentation', 'Récit', 'Échauffement'];
     const ORIGINAL_SRC = 'Texte original écrit pour Anitché';
 
     const SHADOWING_SCRIPTS = [
@@ -2381,6 +2383,34 @@
       if (engIdx >= 0) GUIDED_TRAILS.splice(engIdx, 1);
     })();
 
+    // Pack de contenu v1.5 (fichier packs.js) : chaque élément en français et en anglais
+    (function mergeContentPack() {
+      const P = window.ANITCHE_PACK;
+      if (!P) return;
+      const langCode = (l) => (l === 'en' ? 'en-US' : 'fr-FR');
+      (P.scripts || []).forEach(sc => {
+        ['fr', 'en'].forEach(l => {
+          const v = sc[l];
+          if (!v) return;
+          const src = typeof sc.src === 'string' ? sc.src : ((sc.src && sc.src[l]) || ORIGINAL_SRC);
+          SHADOWING_SCRIPTS.push({
+            id: `${sc.id}-${l}`, type: sc.type, category: sc.type, difficulty: sc.diff, lang: langCode(l),
+            title: v.title, source: src, rate: l === 'en' && sc.diff === 'Facile' ? 0.95 : 1,
+            lines: v.lines.map(a => (sc.conv ? { s: a[0], t: a[1], f: a[2] || '' } : { t: a[0], f: a[1] || '' }))
+          });
+        });
+      });
+      (P.debates || []).forEach(d => ['fr', 'en'].forEach(l => DEBATE_TOPICS.push({
+        topic: d[l], category: d.cat, difficulty: d.diff, proHint: d.pro, conHint: d.con, lang: langCode(l)
+      })));
+      (P.interviews || []).forEach(q => ['fr', 'en'].forEach(l => INTERVIEW_QUESTIONS.push({
+        category: q.cat, difficulty: q.diff, question: q[l].q, structure: q.structure, followUps: q[l].fu, lang: langCode(l)
+      })));
+      (P.zero || []).forEach(z => ['fr', 'en'].forEach(l => ZERO_FILLER_TOPICS.push({
+        topic: z[l], category: z.cat, hint: z.hint, lang: langCode(l)
+      })));
+    })();
+
     const ALL_SHADOWING_SCRIPTS = [...SHADOWING_SCRIPTS, ...buildWarmupScripts()];
 
     const DEFAULT_FILLERS = ['euh', 'du coup', 'en fait', 'genre', 'voilà', 'basiquement', 'tu vois', ...I18N.fillersEN];
@@ -2416,7 +2446,7 @@
       customTopics: [], // { id, mode, difficulty, text, hint, category }
       completedTrailSteps: [],
       history: [], // { id, date, mode, topic, difficulty, durationSec, ratings, notes, extraInfo }
-      activeVersionId: 'ver-v1-4',
+      activeVersionId: 'ver-v1-5',
       versions: [],
       topicSeen: {}
     };
@@ -2546,6 +2576,29 @@
       };
     }
 
+    const V15_CHANGELOG = [
+      'Gros pack de contenu : 50 nouveaux extraits Shadowing, chacun en français et en anglais',
+      'Nouveaux types d’extraits : Classique (Cyrano, Molière, La Fontaine, Shakespeare) et Récit',
+      'Nouveaux discours du domaine public : Hugo, Zola, Roosevelt, Patrick Henry, Lincoln, Douglass, Booker T. Washington',
+      '15 débats, 10 questions d’interview et 15 défis Zero Filler de plus, dans les deux langues',
+      'Contenu dans un fichier séparé (packs.js) pour des mises à jour plus simples'
+    ];
+
+    function buildBuiltinV15Version(snapshot) {
+      return {
+        id: 'ver-v1-5',
+        tag: 'v1.5',
+        name: 'Grand pack de contenu',
+        status: 'active',
+        locked: true,
+        createdAt: '2026-12-12T18:00:00.000Z',
+        changelog: [...V15_CHANGELOG],
+        modules: ['Shadowing', 'Débat', 'Interview', 'Zero Filler', 'Parcours', 'Progression', 'Transcription', 'FR / EN'],
+        snapshot: snapshot || JSON.parse(JSON.stringify(buildBaselineV1Version().snapshot)),
+        htmlArchive: null
+      };
+    }
+
     function buildBuiltinVersions() {
       const v10 = buildBaselineV1Version();
       v10.status = 'archived';
@@ -2555,7 +2608,9 @@
       v12.status = 'archived';
       const v13 = buildBuiltinV13Version();
       v13.status = 'archived';
-      return [buildBuiltinV14Version(), v13, v12, v11, v10];
+      const v14 = buildBuiltinV14Version();
+      v14.status = 'archived';
+      return [buildBuiltinV15Version(), v14, v13, v12, v11, v10];
     }
 
     let appState = loadState();
@@ -2618,7 +2673,7 @@
         if (!raw) {
           const fresh = JSON.parse(JSON.stringify(defaultState));
           fresh.versions = buildBuiltinVersions();
-          fresh.activeVersionId = 'ver-v1-4';
+          fresh.activeVersionId = 'ver-v1-5';
           return fresh;
         }
         const parsed = JSON.parse(raw);
@@ -2635,7 +2690,8 @@
         const needsV12 = !versions.some(v => v.id === 'ver-v1-2');
         const needsV13 = !versions.some(v => v.id === 'ver-v1-3');
         const needsV14 = !versions.some(v => v.id === 'ver-v1-4');
-        if (needsV11 || needsV12 || needsV13 || needsV14) {
+        const needsV15 = !versions.some(v => v.id === 'ver-v1-5');
+        if (needsV11 || needsV12 || needsV13 || needsV14 || needsV15) {
           const migrationSnapshot = {
             settings: { ...defaultState.settings, ...(parsed.settings || {}) },
             fillerWords: Array.isArray(parsed.fillerWords) ? [...parsed.fillerWords] : [...DEFAULT_FILLERS],
@@ -2661,8 +2717,13 @@
             v13.status = 'archived';
             versions.unshift(v13);
           }
-          if (needsV14) versions.unshift(buildBuiltinV14Version(migrationSnapshot));
-          activeId = 'ver-v1-4';
+          if (needsV14) {
+            const v14 = buildBuiltinV14Version(JSON.parse(JSON.stringify(migrationSnapshot)));
+            v14.status = 'archived';
+            versions.unshift(v14);
+          }
+          if (needsV15) versions.unshift(buildBuiltinV15Version(migrationSnapshot));
+          activeId = 'ver-v1-5';
         }
 
         return {
@@ -3181,8 +3242,12 @@
     }
 
     // Construit la liste des sujets possibles selon les réglages (mode, catégorie, difficulté)
-    function getExercisePool(mode = configState.mode) {
-      const { difficulty, interviewCategory, shadowingCategory, debateCategory } = configState;
+    const DIFFICULTY_ORDER = ['Facile', 'Moyen', 'Difficile', 'Challenge'];
+
+    // difficultyOverride : liste de niveaux acceptés (sert à élargir aux niveaux voisins)
+    function getExercisePool(mode = configState.mode, difficultyOverride = null) {
+      const { interviewCategory, shadowingCategory, debateCategory } = configState;
+      const difficulty = configState.difficulty;
       const customForMode = (appState.customTopics || []).filter(t => t.mode === mode && inCurrentLang(t));
       const lang = currentLang();
       const L = (items) => items.filter(e => langOf(e) === lang);
@@ -3190,7 +3255,8 @@
         chosen === 'Toutes' || chosen === 'Tous' || !chosen ? true : e.category === chosen
       );
       const byDifficulty = (items) => {
-        const filtered = items.filter(e => e.difficulty === difficulty);
+        const accepted = difficultyOverride || [difficulty];
+        const filtered = items.filter(e => accepted.includes(e.difficulty));
         return filtered.length ? filtered : items;
       };
 
@@ -3279,7 +3345,18 @@
 
     function pickExerciseForSession(excludeKey = null) {
       const { mode, debateSide } = configState;
-      const { pool, keyOf } = getExercisePool(mode);
+      let { pool, keyOf } = getExercisePool(mode);
+      // Tout le niveau a déjà été vu ? On élargit aux niveaux voisins avant de répéter un sujet.
+      const seen = appState.topicSeen || {};
+      const hasFresh = (items) => items.some(it => !seen[topicSeenKey(mode, keyOf(it))]);
+      if (!hasFresh(pool)) {
+        const i = DIFFICULTY_ORDER.indexOf(configState.difficulty);
+        for (const span of [1, 3]) {
+          const levels = DIFFICULTY_ORDER.filter((_, j) => Math.abs(j - i) <= span);
+          const wider = getExercisePool(mode, levels).pool;
+          if (hasFresh(wider)) { pool = wider.filter(it => !seen[topicSeenKey(mode, keyOf(it))]); break; }
+        }
+      }
       const { item, key } = pickFreshItem(mode, pool, keyOf, excludeKey);
 
       if (mode === 'shadowing') {
@@ -5464,7 +5541,7 @@
             customTopics: Array.isArray(parsed.customTopics) ? parsed.customTopics : [],
             completedTrailSteps: Array.isArray(parsed.completedTrailSteps) ? parsed.completedTrailSteps : [],
             history: Array.isArray(parsed.history) ? parsed.history : [],
-            activeVersionId: parsed.activeVersionId || 'ver-v1-4',
+            activeVersionId: parsed.activeVersionId || 'ver-v1-5',
             topicSeen: parsed.topicSeen && typeof parsed.topicSeen === 'object' ? parsed.topicSeen : {},
             versions: Array.isArray(parsed.versions) && parsed.versions.length ? parsed.versions : buildBuiltinVersions()
           };
@@ -5498,13 +5575,13 @@
 
       appState = JSON.parse(JSON.stringify(defaultState));
       appState.versions = buildBuiltinVersions();
-      appState.activeVersionId = 'ver-v1-4';
+      appState.activeVersionId = 'ver-v1-5';
       saveState();
       resetConfirmArmed = false;
       btn.textContent = "Réinitialiser";
       renderSettingsView();
       updateSidebarGoal();
-      showToast("Application réinitialisée sur v1.4.", "info");
+      showToast("Application réinitialisée sur v1.5.", "info");
     }
 
     /* =========================================================================

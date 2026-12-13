@@ -833,6 +833,7 @@
   <!-- Pack de contenu (extraits, débats, interviews, Zero Filler) -->
   <script src="packs.js"></script>
   <script src="packs2.js"></script>
+  <script src="packs3.js"></script>
   <script>
     // Copie propre du document capturée AVANT tout rendu dynamique (sert aux archives HTML des versions)
     const PRISTINE_HTML = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
@@ -874,7 +875,7 @@
         tagline: 'Extraits phrase par phrase',
         icon: '🎧',
         accent: 'indigo',
-        description: 'Des extraits (discours, monologues, flows, conversations, présentations) défilent phrase par phrase : écoutez, puis répétez chacune dans le temps imparti en imitant le rythme et l’intonation.'
+        description: 'Des séquences (scènes, discours, monologues, conversations, présentations) défilent phrase par phrase : écoutez, puis répétez chacune dans le temps imparti en imitant le rythme et l’intonation.'
       },
       debate: {
         id: 'debate',
@@ -1582,7 +1583,7 @@
        (aucune parole de chanson ni réplique de film/série reproduite)
        ========================================================================= */
 
-    const SHADOWING_TYPES = ['Toutes', 'Scène', 'Conversation', 'Monologue', 'Récit', 'Flow', 'Présentation', 'Discours', 'Classique', 'Échauffement'];
+    const SHADOWING_TYPES = ['Toutes', 'Scène', 'Conversation', 'Monologue', 'Récit', 'Présentation', 'Discours', 'Classique', 'Échauffement'];
     const ORIGINAL_SRC = 'Texte original écrit pour Anitché';
 
     const SHADOWING_SCRIPTS = [
@@ -2461,13 +2462,30 @@
       }));
     })();
 
+    // Pack v1.10 (packs3.js) : séquences longues, une séquence = une séance
+    (function mergeLongPack() {
+      const P = window.ANITCHE_PACK3;
+      if (!P) return;
+      (P.sequences || []).forEach(sq => ['fr', 'en'].forEach(l => {
+        const v = sq[l];
+        if (!v) return;
+        const toLine = sq.dialogue ? (a) => ({ s: a[0], t: a[1], f: a[2] || '' }) : (a) => ({ t: a[0], f: a[1] || '' });
+        SHADOWING_SCRIPTS.push({
+          id: `${sq.id}-${l}`, type: sq.type, category: sq.type, difficulty: sq.diff, lang: l === 'en' ? 'en-US' : 'fr-FR',
+          title: v.title, source: ORIGINAL_SRC + ' — séquence longue, style ' + (sq.mood || 'série'), rate: 1,
+          lines: v.lines.map(toLine)
+        });
+      }));
+    })();
+
     // Rôle de l'utilisateur dans une scène à plusieurs voix (« Toi » / « You », sinon le 2e personnage)
     const SELF_ROLE = /^(toi|you)$/i;
     function speakersOf(sc) { return [...new Set((sc.lines || []).map(l => l.s).filter(Boolean))]; }
     function isDialogue(sc) { return speakersOf(sc).length >= 2; }
     function myRoleIn(sc) { const sp = speakersOf(sc); return sp.find(s => SELF_ROLE.test(s.trim())) || sp[1] || sp[0] || null; }
 
-    const ALL_SHADOWING_SCRIPTS = [...SHADOWING_SCRIPTS, ...buildWarmupScripts()];
+    // v1.10 : le thème Flow est retiré
+    const ALL_SHADOWING_SCRIPTS = [...SHADOWING_SCRIPTS, ...buildWarmupScripts()].filter(sc => sc.type !== 'Flow');
 
     const DEFAULT_FILLERS = ['euh', 'du coup', 'en fait', 'genre', 'voilà', 'basiquement', 'tu vois', ...I18N.fillersEN];
 
@@ -2745,6 +2763,23 @@
       };
     }
 
+    const V110_CHANGELOG = [
+      'Une séance = une seule séquence : la séquence tirée tient dans la durée choisie (30 s à 3 min), selon le mode',
+      'Quand la séquence est finie, la séance se termine (plus d’enchaînement sur un autre extrait)',
+      '20 séquences longues en français et en anglais (scènes, discours, récits, présentations), d’autres à venir',
+      'Le thème Flow est retiré'
+    ];
+
+    function buildBuiltinV110Version(snapshot) {
+      return {
+        id: 'ver-v1-10', tag: 'v1.10', name: 'Une séance, une séquence', status: 'active', locked: true,
+        createdAt: '2026-12-13T23:00:00.000Z', changelog: [...V110_CHANGELOG],
+        modules: ['Shadowing', 'Débat', 'Interview', 'Zero Filler', 'Parcours', 'Progression', 'FR / EN', 'Coach IA', 'Voix Gemini', 'Jeu de rôle', 'Voix open source', 'Séquences longues'],
+        snapshot: snapshot || JSON.parse(JSON.stringify(buildBaselineV1Version().snapshot)),
+        htmlArchive: null
+      };
+    }
+
     function buildBuiltinVersions() {
       const v10 = buildBaselineV1Version();
       v10.status = 'archived';
@@ -2764,7 +2799,9 @@
       v17.status = 'archived';
       const v18 = buildBuiltinV18Version();
       v18.status = 'archived';
-      return [buildBuiltinV19Version(), v18, v17, v16, v15, v14, v13, v12, v11, v10];
+      const v19 = buildBuiltinV19Version();
+      v19.status = 'archived';
+      return [buildBuiltinV110Version(), v19, v18, v17, v16, v15, v14, v13, v12, v11, v10];
     }
 
     let appState = loadState();
@@ -2849,7 +2886,8 @@
         const needsV17 = !versions.some(v => v.id === 'ver-v1-7');
         const needsV18 = !versions.some(v => v.id === 'ver-v1-8');
         const needsV19 = !versions.some(v => v.id === 'ver-v1-9');
-        if (needsV11 || needsV12 || needsV13 || needsV14 || needsV15 || needsV16 || needsV17 || needsV18 || needsV19) {
+        const needsV110 = !versions.some(v => v.id === 'ver-v1-10');
+        if (needsV11 || needsV12 || needsV13 || needsV14 || needsV15 || needsV16 || needsV17 || needsV18 || needsV19 || needsV110) {
           const migrationSnapshot = {
             settings: { ...defaultState.settings, ...(parsed.settings || {}) },
             fillerWords: Array.isArray(parsed.fillerWords) ? [...parsed.fillerWords] : [...DEFAULT_FILLERS],
@@ -2900,8 +2938,13 @@
             v18.status = 'archived';
             versions.unshift(v18);
           }
-          if (needsV19) versions.unshift(buildBuiltinV19Version(migrationSnapshot));
-          activeId = 'ver-v1-9';
+          if (needsV19) {
+            const v19 = buildBuiltinV19Version(JSON.parse(JSON.stringify(migrationSnapshot)));
+            v19.status = 'archived';
+            versions.unshift(v19);
+          }
+          if (needsV110) versions.unshift(buildBuiltinV110Version(migrationSnapshot));
+          activeId = 'ver-v1-10';
         }
 
         return {
@@ -3490,7 +3533,8 @@
         const base = rp ? L(ALL_SHADOWING_SCRIPTS).filter(isDialogue) : [...L(ALL_SHADOWING_SCRIPTS), ...customMapped];
         let pool = byCategory(base, shadowingCategory);
         if (!pool.length) pool = rp ? L(ALL_SHADOWING_SCRIPTS).filter(isDialogue) : L(ALL_SHADOWING_SCRIPTS);
-        return { pool: byDifficulty(pool), keyOf: e => e.id };
+        // Une seule séquence par séance : on ne garde que celles qui tiennent dans la durée choisie
+        return { pool: byDifficulty(byDuration(pool)), keyOf: e => e.id };
       }
       if (mode === 'debate') {
         const customMapped = customForMode.map(c => ({
@@ -3525,6 +3569,44 @@
         hint: c.hint || 'Ralentissez votre débit et remplacez chaque hésitation par un silence assumé.'
       }));
       return { pool: [...L(ZERO_FILLER_TOPICS), ...customMapped], keyOf: e => e.topic };
+    }
+
+    /* ----- Durée d'une séquence -----
+       Temps compté par le chrono pour dire toute la séquence, selon le mode choisi
+       (le chrono s'arrête pendant l'écoute et pendant les répliques du partenaire). */
+    function lineChronoMs(line, mode, rate, myRole) {
+      const est = estimateSpeechMs(line.t, rate);
+      if (mode === 'roleplay' && myRole) return line.s === myRole ? Math.max(3500, estimateSpeechMs(line.t, 1) * 1.6 + 1800) : 0;
+      if (mode === 'simultane') return est + 300;
+      if (mode === 'prompteur') return Math.max(1800, countWords(line.t) / (configState.shadowPrompterWpm || 140) * 60000 + 500);
+      return computeRepeatMs(line, rate);
+    }
+    function scriptChronoMs(sc, mode = configState.shadowMode || 'phrase') {
+      const role = isDialogue(sc) ? myRoleIn(sc) : null;
+      return (sc.lines || []).reduce((a, l) => a + lineChronoMs(l, mode, sc.rate || 1, role), 0);
+    }
+    const FIT_MIN = 0.75, FIT_MAX = 1.1;
+    function byDuration(items) {
+      const target = (configState.speakTime || 60) * 1000;
+      const ratio = (sc) => scriptChronoMs(sc) / target;
+      const fit = items.filter(sc => { const r = ratio(sc); return r >= FIT_MIN && r <= FIT_MAX; });
+      if (fit.length) return fit;
+      // Rien de la bonne longueur : les plus proches (une séquence trop longue sera coupée à la durée)
+      const gap = (sc) => Math.abs(Math.log(ratio(sc)));
+      const best = Math.min(...items.map(gap));
+      return items.filter(sc => gap(sc) <= best + 0.15);
+    }
+    // Coupe une séquence trop longue à la dernière phrase qui tient dans la durée
+    function trimLinesToDuration(lines, rate, myRole) {
+      const mode = configState.shadowMode || 'phrase';
+      const limit = (configState.speakTime || 60) * 1000 * 1.05;
+      let total = 0, n = 0;
+      for (const l of lines) {
+        const ms = lineChronoMs(l, mode, rate, myRole);
+        if (n > 0 && total + ms > limit) break;
+        total += ms; n += 1;
+      }
+      return lines.slice(0, Math.max(1, n));
     }
 
     /* ----- Tirage anti-répétition -----
@@ -3589,7 +3671,7 @@
           type: item.type,
           hint: 'Écoutez chaque phrase, puis répétez-la en imitant le rythme, les pauses et l’intonation. Ne cherchez pas la perfection : gardez le flow.',
           category: item.type,
-          lines: item.lines.map(l => ({ ...l })),
+          lines: trimLinesToDuration(item.lines.map(l => ({ ...l })), item.rate || 1, isDialogue(item) ? myRoleIn(item) : null),
           myRole: isDialogue(item) ? myRoleIn(item) : null,
           lineIndex: 0,
           linePhase: 'ready',      // ready | listen | repeat | simul | prompteur | mine | theirs
@@ -4328,41 +4410,16 @@
       const target = p.lineIndex + step;
       if (target < 0) return startShadowLine(0);
       if (target < p.lines.length) return startShadowLine(target);
-      loadNextShadowScript();
+      // Une séance = une seule séquence : quand elle est finie, la séance se termine
+      stopShadowEngine();
+      p.linePhase = 'done';
+      showToast('Séquence terminée 👏', 'success');
+      finishActiveSession();
     }
 
     function replayShadowLine() {
       if (!activeSession || activeSession.mode !== 'shadowing' || activeSession.phase !== 'SPEAK') return;
       startShadowLine(activeSession.payload.lineIndex);
-    }
-
-    // Fin de l'extrait avant la fin du chrono : on enchaîne sur un nouvel extrait (anti-répétition)
-    function loadNextShadowScript() {
-      const old = activeSession.payload;
-      let fresh = pickExerciseForSession(old.topicKey);
-      if (fresh.topicKey === old.topicKey) {
-        // Un seul extrait avec ces réglages : on élargit (même type, tous niveaux, puis même langue)
-        const isEn = (old.lang || '').startsWith('en');
-        const sameLang = ALL_SHADOWING_SCRIPTS.filter(sc => (sc.lang || 'fr-FR').startsWith(isEn ? 'en' : 'fr'));
-        const okType = sc => configState.shadowMode !== 'roleplay' || isDialogue(sc);
-        let wider = sameLang.filter(sc => okType(sc) && sc.category === configState.shadowingCategory && topicSeenKey('shadowing', sc.id) !== old.topicKey);
-        if (!wider.length) wider = sameLang.filter(sc => okType(sc) && topicSeenKey('shadowing', sc.id) !== old.topicKey);
-        if (wider.length) {
-          const { item, key } = pickFreshItem('shadowing', wider, sc => sc.id);
-          fresh = { ...fresh, topicKey: key, lang: item.lang || 'fr-FR', title: item.title, subtitle: `${item.type} · ${item.source}`,
-            source: item.source, type: item.type, category: item.type, lines: item.lines.map(l => ({ ...l })), speechRate: item.rate || 1.0,
-            myRole: isDialogue(item) ? myRoleIn(item) : null };
-        }
-      }
-      fresh.linesDone = old.linesDone;
-      fresh.scriptsDone = old.scriptsDone + 1;
-      fresh.scriptTitles = [...old.scriptTitles, fresh.title];
-      if (old.userRate) { fresh.speechRate = old.userRate; fresh.userRate = old.userRate; }
-      fresh.transcriptMode = old.transcriptMode;
-      activeSession.payload = fresh;
-      prefetchScriptVoices(fresh);
-      showToast(`Nouvel extrait : ${fresh.title}`, 'info');
-      startShadowLine(0);
     }
 
     function shadowTick() {
@@ -5244,8 +5301,9 @@ Règles :
       const id = String(p.topicKey || '').split('::')[1];
       const e = id && REPO_VOICES[id];
       if (!e) return null;
-      if (Array.isArray(e.gm) && e.gm.length === p.lines.length) return { files: e.gm, src: 'gm' };
-      if (Array.isArray(e.os) && e.os.length === p.lines.length) return { files: e.os, src: 'os' };
+      // Séquence coupée à la durée : on garde les premiers fichiers
+      if (Array.isArray(e.gm) && e.gm.length >= p.lines.length) return { files: e.gm.slice(0, p.lines.length), src: 'gm' };
+      if (Array.isArray(e.os) && e.os.length >= p.lines.length) return { files: e.os.slice(0, p.lines.length), src: 'os' };
       return null;
     }
     function naturalVoicesFor(p) { return !!repoVoiceFiles(p) || geminiVoicesEnabled(); }
@@ -5308,7 +5366,7 @@ Règles :
     /* ----- Choix des voix ----- */
     const GEMINI_VOICES = { male: ['Orus', 'Charon', 'Puck', 'Fenrir'], female: ['Kore', 'Aoede', 'Leda', 'Zephyr'] };
     const NARRATOR_BY_TYPE = { Discours: 'Charon', Classique: 'Charon', Monologue: 'Orus', Flow: 'Fenrir', Récit: 'Puck', Présentation: 'Orus', Conversation: 'Orus', Échauffement: 'Kore', Perso: 'Kore' };
-    const FEMALE_SPEAKERS = /^(tata|auntie|maman|mum|mom|conseill|adviser|vendeuse|recrut|rh$|hr$|abena|la |madame|ms|mrs)/i;
+    const FEMALE_SPEAKERS = /^(tata|auntie|maman|mum|mom|conseill|adviser|vendeuse|recrut|rh$|hr$|abena|ama$|directrice|director$|la |madame|ms|mrs)/i;
     const SELF_SPEAKERS = /^(toi|you|moi|me)$/i;
     const TYPE_STYLE = {
       Discours: 'like a great orator giving a speech, with conviction and pauses',

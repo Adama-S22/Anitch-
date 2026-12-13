@@ -297,6 +297,17 @@ def save_index(index):
     INDEX.write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
 
+def prune_files(index):
+    used = {f for v in index.values() for k in ("os", "gm") for f in v.get(k, [])}
+    removed = 0
+    for sub in ("os", "gm"):
+        for f in (VOICES / sub).glob("*.mp3") if (VOICES / sub).exists() else []:
+            if f"{sub}/{f.name}" not in used:
+                f.unlink(); removed += 1
+    if removed:
+        print(f"{removed} fichier(s) audio inutilisé(s) supprimé(s)")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--engine", choices=["opensource", "gemini"], required=True)
@@ -309,6 +320,7 @@ def main():
     index = {k: v for k, v in index.items() if k in ids}
     n = run_opensource(manifest, index) if args.engine == "opensource" else run_gemini(manifest, index, args.max)
     save_index(index)
+    prune_files(index)
     gm = sum(1 for v in index.values() if v.get("gm"))
     os_ = sum(1 for v in index.values() if v.get("os"))
     print(f"Terminé : {n} extrait(s) générés. Total : Gemini {gm}/{len(ids)}, open source {os_}/{len(ids)}.")

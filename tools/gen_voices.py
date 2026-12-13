@@ -192,26 +192,62 @@ def split_pcm(samples, rate, texts):
     return [samples[bounds[i] * frame: bounds[i + 1] * frame] for i in range(len(texts))]
 
 
-def gemini_script(key, model, sc):
+FORMAT = {}  # format de requête qui marche, par type (multi / single)
+
+
+def tts_bodies(sc):
     speakers = list(dict.fromkeys(l["s"] for l in sc["lines"] if l["s"]))
     multi = len(speakers) == 2
     alias = {s: f"Speaker{i + 1}" for i, s in enumerate(speakers)}
-    transcript = "\n".join((f"{alias.get(l['s'], 'Speaker1')}: {l['t']}" if multi else l["t"]) for l in sc["lines"])
     lang = "en-US" if sc["lang"] == "en" else "fr-FR"
+    gen = lambda cfg: {"responseModalities": ["AUDIO"], "speechConfig": cfg}
+    transcript = "\n".join((f"{alias.get(l['s'], 'Speaker1')}: {l['t']}" if multi else l["t"]) for l in sc["lines"])
     if multi:
         voice_of = {l["s"]: l["voice"] for l in sc["lines"] if l["s"]}
-        speech = {"languageCode": lang, "multiSpeakerVoiceConfig": {"speakerVoiceConfigs": [
-            {"speaker": alias[s], "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice_of[s]}}} for s in speakers]}}
-    else:
-        speech = {"languageCode": lang, "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": sc["lines"][0]["voice"]}}}
-    body = {"contents": [{"parts": [{"text": transcript}]}],
-            "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": speech}}
-    res = http_json(f"{API}/models/{model}:generateContent?key={key}", body)
-    part = next(p for p in res["candidates"][0]["content"]["parts"] if p.get("inlineData"))
+        msv = {"speakerVoiceConfigs": [{"speaker": alias[s], "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice_of[s]}}}
+                                       for s in speakers]}
+        return "multi", {
+            "new": {"contents": [{"role": "user", "parts": [{"text": l["t"], "speech_metadata": {"speaker": alias.get(l["s"], "Speaker1")}}
+                                                            for l in sc["lines"]]}],
+                    "generationConfig": gen({"multiSpeakerVoiceConfig": msv})},
+            "old": {"contents": [{"parts": [{"text": transcript}]}],
+                    "generationConfig": gen({"languageCode": lang, "multiSpeakerVoiceConfig": msv})}}
+    v = sc["lines"][0]["voice"]
+    return "single", {
+        "new": {"contents": [{"role": "user", "parts": [{"text": transcript}]}], "generationConfig": gen({"voiceConfig": {"voice": v}})},
+        "old": {"contents": [{"parts": [{"text": transcript}]}],
+                "generationConfig": gen({"languageCode": lang, "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": v}}})}}
+
+
+def decode_audio(part):
     mime = part["inlineData"].get("mimeType", "")
     rate = int(mime.split("rate=")[1].split(";")[0]) if "rate=" in mime else 24000
-    pcm = np.frombuffer(base64.b64decode(part["inlineData"]["data"]), dtype="<i2")
-    return split_pcm(pcm, rate, [l["t"] for l in sc["lines"]]) if len(sc["lines"]) > 1 else [pcm], rate
+    raw = base64.b64decode(part["inlineData"]["data"])
+    if raw[:4] == b"RIFF" and raw[8:12] == b"WAVE":  # Gemini 3.8 renvoie un WAV complet
+        import io
+        with wave.open(io.BytesIO(raw)) as w:
+            rate = w.getframerate()
+            raw = w.readframes(w.getnframes())
+    return np.frombuffer(raw, dtype="<i2"), rate
+
+
+def gemini_script(key, model, sc):
+    kind, bodies = tts_bodies(sc)
+    order = [FORMAT[kind]] if kind in FORMAT else ["new", "old"]
+    err = None
+    for f in order:
+        try:
+            res = http_json(f"{API}/models/{model}:generateContent?key={key}", bodies[f])
+            FORMAT[kind] = f
+            break
+        except RuntimeError as e:  # 400 : format refusé, on essaie l'autre
+            err = e
+            time.sleep(21)
+    else:
+        raise err
+    part = next(p for p in res["candidates"][0]["content"]["parts"] if p.get("inlineData"))
+    pcm, rate = decode_audio(part)
+    return (split_pcm(pcm, rate, [l["t"] for l in sc["lines"]]) if len(sc["lines"]) > 1 else [pcm]), rate
 
 
 def run_gemini(manifest, index, max_scripts):
@@ -221,7 +257,7 @@ def run_gemini(manifest, index, max_scripts):
         return 0
     model = pick_tts_model(key)
     print(f"Modèle TTS : {model}", flush=True)
-    done = 0
+    done = failures = 0
     for sc in manifest["scripts"]:
         if done >= max_scripts:
             break
@@ -239,6 +275,12 @@ def run_gemini(manifest, index, max_scripts):
         except QuotaError as e:
             print(f"Quota atteint, on reprendra demain. ({e})")
             break
+        except RuntimeError as e:
+            print(f"[gemini] {sc['id']} refusé : {str(e)[:300]}")
+            failures += 1
+            if failures >= 2:
+                break
+            continue
         with tempfile.TemporaryDirectory() as tmp:
             for pc, f in zip(pieces, files):
                 wav = Path(tmp) / "line.wav"

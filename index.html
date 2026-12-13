@@ -5374,6 +5374,71 @@ Règles :
       return new Blob([header, pcmBytes], { type: 'audio/wav' });
     }
 
+    /* Gemini renvoie du PCM brut (anciens modèles) ou un WAV complet (Gemini 3.8 TTS) */
+    function decodeTtsAudio(part) {
+      let rate = parseInt((String(part.inlineData.mimeType || '').match(/rate=(\d+)/) || [])[1] || '24000', 10);
+      const bin = atob(part.inlineData.data);
+      let bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      if (bytes.length > 44 && bin.slice(0, 4) === 'RIFF' && bin.slice(8, 12) === 'WAVE') {
+        const v = new DataView(bytes.buffer);
+        let off = 12;
+        while (off + 8 <= bytes.length) {
+          const id = bin.slice(off, off + 4), size = v.getUint32(off + 4, true);
+          if (id === 'fmt ') rate = v.getUint32(off + 12, true);
+          if (id === 'data') { bytes = bytes.slice(off + 8, Math.min(bytes.length, off + 8 + size)); break; }
+          off += 8 + size + (size % 2);
+        }
+      }
+      return { bytes, rate };
+    }
+
+    /* Deux formats de requête : Gemini 3.8 (une partie par réplique avec speech_metadata) et l'ancien.
+       Le format qui marche est mémorisé pour ne pas gaspiller de requêtes. */
+    function ttsBodies(p, lines, voiceOf) {
+      const speakers = [...new Set(lines.map(l => l.s).filter(Boolean))];
+      const multi = speakers.length === 2;
+      const alias = Object.fromEntries(speakers.map((s, i) => [s, `Speaker${i + 1}`]));
+      const languageCode = String(p.lang || 'fr-FR').startsWith('en') ? 'en-US' : 'fr-FR';
+      const gen = (speechConfig) => ({ responseModalities: ['AUDIO'], speechConfig });
+      const multiCfg = () => ({ speakerVoiceConfigs: speakers.map(s => ({
+        speaker: alias[s], voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceOf(lines.find(l => l.s === s)) } }
+      })) });
+      const transcript = lines.map(l => (multi ? `${alias[l.s] || 'Speaker1'}: ${l.t}` : l.t)).join('\n');
+      if (multi) return {
+        new: { contents: [{ role: 'user', parts: lines.map(l => ({ text: l.t, speech_metadata: { speaker: alias[l.s] || 'Speaker1' } })) }],
+               generationConfig: gen({ multiSpeakerVoiceConfig: multiCfg() }) },
+        old: { contents: [{ parts: [{ text: transcript }] }], generationConfig: gen({ languageCode, multiSpeakerVoiceConfig: multiCfg() }) }
+      };
+      const v = voiceOf(lines[0]);
+      return {
+        new: { contents: [{ role: 'user', parts: [{ text: transcript }] }], generationConfig: gen({ voiceConfig: { voice: v } }) },
+        old: { contents: [{ parts: [{ text: transcript }] }], generationConfig: gen({ languageCode, voiceConfig: { prebuiltVoiceConfig: { voiceName: v } } }) }
+      };
+    }
+
+    async function ttsRequest(apiKey, model, bodies, timeout, before = null) {
+      const kind = (bodies.new.generationConfig.speechConfig.multiSpeakerVoiceConfig ? 'multi' : 'single');
+      const memo = `anitche_tts_format_${kind}`;
+      let order = ['new', 'old'];
+      try { if (localStorage.getItem(memo) === 'old') order = ['old', 'new']; } catch (e) {}
+      let lastErr = null;
+      for (const f of order) {
+        if (before) await before();
+        try {
+          const res = await geminiFetch(`${GEMINI_BASE}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(bodies[f])
+          }, timeout);
+          try { localStorage.setItem(memo, f); } catch (e) {}
+          return res;
+        } catch (e) {
+          if (e.kind !== 'other') throw e;
+          lastErr = e;
+        }
+      }
+      throw lastErr;
+    }
+
     async function generateLineAudio(p, line) {
       const apiKey = getGeminiKey();
       let model = await resolveTtsModel(apiKey);
@@ -5383,28 +5448,14 @@ Règles :
       if (cached) return cached;
       if (ttsInflight.has(cacheKey)) return ttsInflight.get(cacheKey);
       const job = (async () => {
-        const body = {
-          contents: [{ parts: [{ text: ttsPrompt(p, line) }] }],
-          generationConfig: {
-            responseModalities: ['AUDIO'],
-            speechConfig: {
-              languageCode: String(p.lang || 'fr-FR').startsWith('en') ? 'en-US' : 'fr-FR',
-              voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } }
-            }
-          }
-        };
-        const call = (m) => geminiFetch(`${GEMINI_BASE}/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
-        }, 45000);
+        const bodies = ttsBodies(p, [{ t: ttsPrompt(p, line), s: '' }], () => voice);
+        const call = (m) => ttsRequest(apiKey, m, bodies, 45000);
         let res;
         try { res = await call(model); }
         catch (e) { if (e.kind !== 'model') throw e; model = await resolveTtsModel(apiKey, true); res = await call(model); }
         const part = (res.candidates?.[0]?.content?.parts || []).find(x => x.inlineData && x.inlineData.data);
         if (!part) throw new GeminiError("Voix Gemini vide.", 'other');
-        const rate = parseInt((String(part.inlineData.mimeType || '').match(/rate=(\d+)/) || [])[1] || '24000', 10);
-        const bin = atob(part.inlineData.data);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const { bytes, rate } = decodeTtsAudio(part);
         const blob = pcmToWav(bytes, rate);
         await ttsCachePut(cacheKey, blob);
         return blob;
@@ -5517,32 +5568,15 @@ Règles :
       const cached = await Promise.all(p.lines.map(l => ttsCacheGet(lineCacheKey(model, p, l))));
       if (cached.every(Boolean)) return cached;
       const speakers = scriptSpeakers(p);
-      const multi = speakers.length === 2;
-      const alias = Object.fromEntries(speakers.map((s, i) => [s, `Speaker${i + 1}`]));
-      const transcript = p.lines.map(l => (multi ? `${alias[l.s] || 'Speaker1'}: ${l.t}` : l.t)).join('\n');
-      const languageCode = String(p.lang || 'fr-FR').startsWith('en') ? 'en-US' : 'fr-FR';
-      const speechConfig = multi
-        ? { languageCode, multiSpeakerVoiceConfig: { speakerVoiceConfigs: speakers.map(s => ({
-            speaker: alias[s], voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceForLine(p, p.lines.find(l => l.s === s)) } }
-          })) } }
-        : { languageCode, voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceForLine(p, p.lines[0]) } } };
-      const body = { contents: [{ parts: [{ text: transcript }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig } };
-      const call = async (m) => {
-        await ttsThrottle();
-        countTtsRequest();
-        return geminiFetch(`${GEMINI_BASE}/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
-        }, 90000);
-      };
+      const lines = speakers.length === 2 ? p.lines : p.lines.map(l => ({ ...l, s: '' }));
+      const bodies = ttsBodies(p, lines, (l) => voiceForLine(p, p.lines[lines.indexOf(l)] || p.lines[0]));
+      const call = (m) => ttsRequest(apiKey, m, bodies, 90000, async () => { await ttsThrottle(); countTtsRequest(); });
       let res;
       try { res = await call(model); }
       catch (e) { if (e.kind !== 'model') throw e; model = await resolveTtsModel(apiKey, true); res = await call(model); }
       const part = (res.candidates?.[0]?.content?.parts || []).find(x => x.inlineData && x.inlineData.data);
       if (!part) throw new GeminiError("Voix Gemini vide.", 'other');
-      const rate = parseInt((String(part.inlineData.mimeType || '').match(/rate=(\d+)/) || [])[1] || '24000', 10);
-      const bin = atob(part.inlineData.data);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const { bytes, rate } = decodeTtsAudio(part);
       const pieces = p.lines.length > 1 ? splitPcmByLines(bytes, rate, p.lines) : [bytes];
       const blobs = pieces.map(pc => pcmToWav(pc, rate));
       await Promise.all(p.lines.map((l, i) => ttsCachePut(lineCacheKey(model, p, l), blobs[i])));

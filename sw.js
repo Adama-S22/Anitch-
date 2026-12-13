@@ -1,5 +1,5 @@
 /* Anitché — service worker : fonctionne hors ligne et se met à jour tout seul */
-const CACHE = 'anitche-v1.8.2';
+const CACHE = 'anitche-v1.9.0';
 const ASSETS = [
   './',
   './index.html',
@@ -40,6 +40,15 @@ self.addEventListener('fetch', (event) => {
           return res;
         })
         .catch(() => caches.match('./index.html'))
+    );
+    return;
+  }
+
+  // Liste des voix prêtes : réseau d'abord (elle grandit chaque jour), cache si hors ligne
+  if (new URL(req.url).pathname.endsWith('/voices/index.json')) {
+    event.respondWith(
+      fetch(req).then((res) => { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); return res; })
+        .catch(() => caches.match(req))
     );
     return;
   }

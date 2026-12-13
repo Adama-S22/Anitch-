@@ -1,0 +1,90 @@
+name: Voix Anitché
+
+# Open source : tout le catalogue, à chaque mise à jour du contenu (voices/manifest.json).
+# Gemini : chaque jour après la remise à zéro du quota gratuit (8 h UTC), quelques extraits.
+on:
+  push:
+    branches: [main]
+    paths: ['voices/manifest.json', 'tools/gen_voices.py']
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+    inputs:
+      engine:
+        description: 'opensource ou gemini'
+        default: 'opensource'
+        required: true
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: anitche-voices
+  cancel-in-progress: false
+
+jobs:
+  opensource:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.engine == 'opensource')
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Outils audio
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng ffmpeg
+      - name: Modèles de voix (Kokoro, Piper)
+        run: |
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q "kokoro>=0.9" soundfile numpy "piper-tts==1.2.0"
+          mkdir -p .voice-models
+          base=https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR
+          for v in tom/medium siwis/medium upmc/medium; do
+            n=fr_FR-${v%/*}-${v#*/}
+            curl -sfL -o .voice-models/$n.onnx "$base/$v/$n.onnx" || echo "absent : $n"
+            curl -sfL -o .voice-models/$n.onnx.json "$base/$v/$n.onnx.json" || true
+          done
+          ls -la .voice-models
+      - name: Génération
+        run: python tools/gen_voices.py --engine opensource
+      - name: Publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "anitche-voix[bot]"
+          git config user.email "actions@users.noreply.github.com"
+          git add voices
+          git diff --cached --quiet && exit 0
+          git commit -q -m "Voix open source mises à jour"
+          git pull -q --rebase origin main
+          git push -q origin HEAD:main
+          gh api -X POST repos/${{ github.repository }}/pages/builds || true
+
+  gemini:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.engine == 'gemini')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && pip install -q numpy
+      - name: Génération (quota gratuit du jour)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python tools/gen_voices.py --engine gemini --max 9
+      - name: Publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "anitche-voix[bot]"
+          git config user.email "actions@users.noreply.github.com"
+          git add voices
+          git diff --cached --quiet && exit 0
+          git commit -q -m "Voix Gemini du jour"
+          git pull -q --rebase origin main
+          git push -q origin HEAD:main
+          gh api -X POST repos/${{ github.repository }}/pages/builds || true

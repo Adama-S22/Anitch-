@@ -2723,6 +2723,28 @@
       };
     }
 
+    const V19_CHANGELOG = [
+      'Voix prêtes dans l’appli : les extraits ont des voix rangées sur GitHub, lues sans requête ni quota',
+      'Voix open source (Kokoro en anglais, Piper en français) pour tous les extraits, tout de suite',
+      'Voix Gemini ajoutées petit à petit chaque jour par un robot GitHub ; elles remplacent les voix open source',
+      'Ordre de lecture : Gemini prête → open source → Gemini en direct (sujets perso) → voix iPhone'
+    ];
+
+    function buildBuiltinV19Version(snapshot) {
+      return {
+        id: 'ver-v1-9',
+        tag: 'v1.9',
+        name: 'Voix prêtes sans quota',
+        status: 'active',
+        locked: true,
+        createdAt: '2026-12-13T21:00:00.000Z',
+        changelog: [...V19_CHANGELOG],
+        modules: ['Shadowing', 'Débat', 'Interview', 'Zero Filler', 'Parcours', 'Progression', 'FR / EN', 'Coach IA', 'Voix Gemini', 'Jeu de rôle', 'Voix open source'],
+        snapshot: snapshot || JSON.parse(JSON.stringify(buildBaselineV1Version().snapshot)),
+        htmlArchive: null
+      };
+    }
+
     function buildBuiltinVersions() {
       const v10 = buildBaselineV1Version();
       v10.status = 'archived';
@@ -2740,7 +2762,9 @@
       v16.status = 'archived';
       const v17 = buildBuiltinV17Version();
       v17.status = 'archived';
-      return [buildBuiltinV18Version(), v17, v16, v15, v14, v13, v12, v11, v10];
+      const v18 = buildBuiltinV18Version();
+      v18.status = 'archived';
+      return [buildBuiltinV19Version(), v18, v17, v16, v15, v14, v13, v12, v11, v10];
     }
 
     let appState = loadState();
@@ -2824,7 +2848,8 @@
         const needsV16 = !versions.some(v => v.id === 'ver-v1-6');
         const needsV17 = !versions.some(v => v.id === 'ver-v1-7');
         const needsV18 = !versions.some(v => v.id === 'ver-v1-8');
-        if (needsV11 || needsV12 || needsV13 || needsV14 || needsV15 || needsV16 || needsV17 || needsV18) {
+        const needsV19 = !versions.some(v => v.id === 'ver-v1-9');
+        if (needsV11 || needsV12 || needsV13 || needsV14 || needsV15 || needsV16 || needsV17 || needsV18 || needsV19) {
           const migrationSnapshot = {
             settings: { ...defaultState.settings, ...(parsed.settings || {}) },
             fillerWords: Array.isArray(parsed.fillerWords) ? [...parsed.fillerWords] : [...DEFAULT_FILLERS],
@@ -2870,8 +2895,13 @@
             v17.status = 'archived';
             versions.unshift(v17);
           }
-          if (needsV18) versions.unshift(buildBuiltinV18Version(migrationSnapshot));
-          activeId = 'ver-v1-8';
+          if (needsV18) {
+            const v18 = buildBuiltinV18Version(JSON.parse(JSON.stringify(migrationSnapshot)));
+            v18.status = 'archived';
+            versions.unshift(v18);
+          }
+          if (needsV19) versions.unshift(buildBuiltinV19Version(migrationSnapshot));
+          activeId = 'ver-v1-9';
         }
 
         return {
@@ -3859,7 +3889,7 @@
           <div class="p-4 rounded-2xl bg-card border border-borderSubtle text-left space-y-2 max-h-72 overflow-y-auto">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">${payload.lines.length} phrases · lisez-les une fois à voix basse</div>
-              ${geminiVoicesEnabled() ? `<span id="voicePrepBadge" class="text-[11px] font-semibold text-violet-300">🎙️ Préparation des voix…</span>` : ''}
+              ${naturalVoicesFor(payload) ? `<span id="voicePrepBadge" class="text-[11px] font-semibold text-violet-300">🎙️ Préparation des voix…</span>` : ''}
             </div>
             ${payload.lines.map((l, i) => `
               <p class="text-sm text-zinc-200 leading-relaxed"><span class="text-zinc-500 tabular-nums mr-1.5">${i + 1}.</span>${l.s ? `<strong class="text-violet-300">${escapeHtml(l.s)} :</strong> ` : ''}${escapeHtml(l.t)}</p>
@@ -5203,6 +5233,23 @@ Règles :
       } catch (e) {}
     }
 
+    /* Voix pré-générées rangées dans le dépôt (voices/) : Gemini (« gm ») si prêtes, sinon open source (« os »).
+       Aucune requête, aucun quota, et elles restent disponibles hors ligne une fois écoutées. */
+    let REPO_VOICES = null;
+    fetch('voices/index.json', { cache: 'no-cache' })
+      .then(r => (r.ok ? r.json() : {})).then(j => { REPO_VOICES = j || {}; }).catch(() => { REPO_VOICES = {}; });
+
+    function repoVoiceFiles(p) {
+      if (!REPO_VOICES || appState.settings.geminiVoices === false || !p || !p.lines) return null;
+      const id = String(p.topicKey || '').split('::')[1];
+      const e = id && REPO_VOICES[id];
+      if (!e) return null;
+      if (Array.isArray(e.gm) && e.gm.length === p.lines.length) return { files: e.gm, src: 'gm' };
+      if (Array.isArray(e.os) && e.os.length === p.lines.length) return { files: e.os, src: 'os' };
+      return null;
+    }
+    function naturalVoicesFor(p) { return !!repoVoiceFiles(p) || geminiVoicesEnabled(); }
+
     function geminiVoicesEnabled() {
       return !!getGeminiKey() && appState.settings.geminiVoices !== false && Date.now() > ttsBlockedUntil;
     }
@@ -5504,7 +5551,20 @@ Règles :
 
     // Prépare tout l'extrait en une seule requête ; chaque phrase reçoit sa part
     function prefetchScriptVoices(p) {
-      if (!geminiVoicesEnabled() || !p || !p.lines) return;
+      if (!p || !p.lines) return;
+      const repo = repoVoiceFiles(p);
+      if (repo) {
+        // Voix déjà prêtes dans le dépôt : simple téléchargement, gardé hors ligne par l'appli
+        p.voiceSource = repo.src;
+        p.voiceJobs = {};
+        repo.files.forEach((f, i) => {
+          p.voiceJobs[i] = fetch('voices/' + f).then(r => { if (!r.ok) throw new GeminiError('audio absent', 'skip'); return r.blob(); });
+          p.voiceJobs[i].catch(() => {});
+        });
+        updateVoicePrepBadge(p);
+        return;
+      }
+      if (!geminiVoicesEnabled()) return;
       if (scriptSpeakers(p).length > 2) return; // rare : plus de 2 personnages → voix iPhone
       const id = p.topicKey || p.title;
       let job = scriptJobs.get(id);
@@ -5539,7 +5599,7 @@ Règles :
       stopVoicePlayback();
       const token = p.listenToken;
       const current = isCurrent || (() => p.listenToken === token && activeSession && activeSession.payload === p);
-      if (geminiVoicesEnabled()) {
+      if (naturalVoicesFor(p)) {
         try {
           const idx = p.lines.indexOf(line);
           if (!p.voiceJobs) prefetchScriptVoices(p);
@@ -5633,16 +5693,23 @@ Règles :
       if (!box) return;
       const hasKey = !!getGeminiKey();
       const on = appState.settings.geminiVoices !== false;
+      const total = ALL_SHADOWING_SCRIPTS.length;
+      const gmReady = REPO_VOICES ? Object.values(REPO_VOICES).filter(v => v.gm && v.gm.length).length : 0;
+      const osReady = REPO_VOICES ? Object.values(REPO_VOICES).filter(v => v.os && v.os.length).length : 0;
       const mb = (ttsCacheBytes() / (1024 * 1024)).toFixed(1);
       const frBest = bestDeviceVoices('fr-FR')[0];
       const enBest = bestDeviceVoices('en-US')[0];
       const label = v => v ? `${escapeHtml(v.name)}${voiceQuality(v) >= 2 ? ' ✓' : ' (basique)'}` : 'aucune';
       box.innerHTML = `
-        <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-card border border-borderSubtle ${hasKey ? 'cursor-pointer' : 'opacity-60'}">
-          <span class="text-xs text-zinc-300">✨ <strong class="text-white">Voix naturelles Gemini</strong> — ton adapté à chaque texte, une voix par personnage
-            <span class="block text-[11px] text-zinc-500 mt-0.5">${hasKey ? `1 requête par extrait · aujourd'hui : ${ttsUsageToday()} utilisée(s) (gratuit : environ 10 par jour, remise à zéro vers 8 h) · ${mb} Mo de voix gardées.${Date.now() < ttsBlockedUntil ? ' <span class="text-amber-300">En pause : voix iPhone pour le moment.</span>' : ''}` : 'Ajoute ta clé Gemini ci-dessous pour les activer.'}</span>
+        <div class="p-3 rounded-xl bg-violet-500/10 border border-violet-500/25 text-[11px] text-violet-100 leading-relaxed">
+          📦 <strong>Voix prêtes dans l'appli</strong> (sans quota) : Gemini <strong>${gmReady}/${total}</strong> extraits · open source <strong>${osReady}/${total}</strong>.
+          Un robot GitHub ajoute chaque jour de nouvelles voix Gemini ; les autres extraits utilisent les voix open source.
+        </div>
+        <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-card border border-borderSubtle cursor-pointer">
+          <span class="text-xs text-zinc-300">✨ <strong class="text-white">Voix naturelles</strong> — Gemini et open source, une voix par personnage
+            <span class="block text-[11px] text-zinc-500 mt-0.5">${hasKey ? `Extraits sans voix prête et sujets perso : Gemini en direct, 1 requête par extrait · aujourd'hui : ${ttsUsageToday()} utilisée(s) (gratuit : environ 10 par jour, remise à zéro vers 8 h) · ${mb} Mo de voix gardées.${Date.now() < ttsBlockedUntil ? ' <span class="text-amber-300">En pause : voix iPhone pour le moment.</span>' : ''}` : 'Ajoute ta clé Gemini ci-dessous pour les activer.'}</span>
           </span>
-          <input type="checkbox" ${hasKey && on ? 'checked' : ''} ${hasKey ? '' : 'disabled'} onchange="appState.settings.geminiVoices=this.checked; saveState(); renderVoiceSettings();" class="w-4 h-4 accent-indigo-500 shrink-0" />
+          <input type="checkbox" ${on ? 'checked' : ''} onchange="appState.settings.geminiVoices=this.checked; saveState(); renderVoiceSettings();" class="w-4 h-4 accent-indigo-500 shrink-0" />
         </label>
         <div class="text-[11px] text-zinc-400 leading-relaxed">
           Voix de secours de l'iPhone : FR ${label(frBest)} · EN ${label(enBest)}.

@@ -110,7 +110,7 @@
             <div class="flex items-center gap-2">
               <h1 class="font-bold text-base tracking-tight text-white leading-none">Anitché</h1>
               <button onclick="switchView('versions')" id="sidebarVersionBadge" title="Ouvrir la bibliothèque des versions" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-500/40 text-indigo-300 hover:bg-indigo-500/35 transition">
-                v1.7
+                v1.8
               </button>
             </div>
             <p class="text-xs text-zinc-400 mt-1">Éloquence &amp; Répartie</p>
@@ -199,7 +199,7 @@
               <span>⚡ SALLE D'ENTRAÎNEMENT VOCAL</span>
             </div>
             <button onclick="switchView('versions')" id="homeActiveVersionPill" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold hover:bg-emerald-500/25 transition">
-              <span>🗂️ Version active : v1.7</span>
+              <span>🗂️ Version active : v1.8</span>
             </button>
           </div>
           <h2 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
@@ -316,7 +316,7 @@
         </div>
 
         <!-- Compteur circulaire -->
-        <div class="relative w-28 h-28 sm:w-40 sm:h-40 flex items-center justify-center">
+        <div id="timerWrap" class="relative w-28 h-28 sm:w-40 sm:h-40 flex items-center justify-center">
           <svg class="w-full h-full" viewBox="0 0 120 120">
             <circle cx="60" cy="60" r="52" stroke="#272732" stroke-width="8" fill="none" />
             <circle id="timerRing" class="ring-progress" cx="60" cy="60" r="52" stroke="#f59e0b" stroke-width="8" stroke-linecap="round" fill="none" stroke-dasharray="326.72" stroke-dashoffset="0" />
@@ -832,6 +832,7 @@
   <!-- ==================== LOGIQUE APPLICATIVE JAVASCRIPT ==================== -->
   <!-- Pack de contenu (extraits, débats, interviews, Zero Filler) -->
   <script src="packs.js"></script>
+  <script src="packs2.js"></script>
   <script>
     // Copie propre du document capturée AVANT tout rendu dynamique (sert aux archives HTML des versions)
     const PRISTINE_HTML = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
@@ -1581,7 +1582,7 @@
        (aucune parole de chanson ni réplique de film/série reproduite)
        ========================================================================= */
 
-    const SHADOWING_TYPES = ['Toutes', 'Discours', 'Classique', 'Monologue', 'Flow', 'Conversation', 'Présentation', 'Récit', 'Échauffement'];
+    const SHADOWING_TYPES = ['Toutes', 'Scène', 'Conversation', 'Monologue', 'Récit', 'Flow', 'Présentation', 'Discours', 'Classique', 'Échauffement'];
     const ORIGINAL_SRC = 'Texte original écrit pour Anitché';
 
     const SHADOWING_SCRIPTS = [
@@ -2437,6 +2438,35 @@
       })));
     })();
 
+    // Pack v1.8 (packs2.js) : réécritures en langue parlée + scènes de style films et séries
+    (function mergeSpokenPack() {
+      const P = window.ANITCHE_PACK2;
+      if (!P) return;
+      const toLine = (a) => (a.length >= 3 ? { s: a[0], t: a[1], f: a[2] || '' } : { t: a[0], f: a[1] || '' });
+      const byId = Object.fromEntries(SHADOWING_SCRIPTS.map(sc => [sc.id, sc]));
+      Object.entries(P.rewrites || {}).forEach(([id, rw]) => {
+        const sc = byId[id];
+        if (!sc) { console.warn('[Anitché] réécriture sans texte : ' + id); return; }
+        if (rw.title) sc.title = rw.title;
+        if (rw.lines) sc.lines = rw.lines.map(toLine);
+      });
+      (P.scenes || []).forEach(sc => ['fr', 'en'].forEach(l => {
+        const v = sc[l];
+        if (!v) return;
+        SHADOWING_SCRIPTS.push({
+          id: `${sc.id}-${l}`, type: sc.type, category: sc.type, difficulty: sc.diff, lang: l === 'en' ? 'en-US' : 'fr-FR',
+          title: v.title, source: ORIGINAL_SRC + ' — scène de style ' + (sc.mood || 'série'), rate: 1,
+          lines: v.lines.map(toLine)
+        });
+      }));
+    })();
+
+    // Rôle de l'utilisateur dans une scène à plusieurs voix (« Toi » / « You », sinon le 2e personnage)
+    const SELF_ROLE = /^(toi|you)$/i;
+    function speakersOf(sc) { return [...new Set((sc.lines || []).map(l => l.s).filter(Boolean))]; }
+    function isDialogue(sc) { return speakersOf(sc).length >= 2; }
+    function myRoleIn(sc) { const sp = speakersOf(sc); return sp.find(s => SELF_ROLE.test(s.trim())) || sp[1] || sp[0] || null; }
+
     const ALL_SHADOWING_SCRIPTS = [...SHADOWING_SCRIPTS, ...buildWarmupScripts()];
 
     const DEFAULT_FILLERS = ['euh', 'du coup', 'en fait', 'genre', 'voilà', 'basiquement', 'tu vois', ...I18N.fillersEN];
@@ -2472,7 +2502,7 @@
       customTopics: [], // { id, mode, difficulty, text, hint, category }
       completedTrailSteps: [],
       history: [], // { id, date, mode, topic, difficulty, durationSec, ratings, notes, extraInfo }
-      activeVersionId: 'ver-v1-7',
+      activeVersionId: 'ver-v1-8',
       versions: [],
       topicSeen: {}
     };
@@ -2671,6 +2701,28 @@
       };
     }
 
+    const V18_CHANGELOG = [
+      'Langue parlée : les textes originaux réécrits comme on parle vraiment (raccourcis de l’oral, phrases courtes, réactions), sans argot',
+      '12 nouvelles scènes de style films et séries (polar, drame, thriller, sitcom, bureau, sport), en français et en anglais',
+      'Nouveau mode Jeu de rôle : l’appli joue l’autre personnage, tu dis tes répliques (option : les dire de mémoire)',
+      'Nouveau type d’extrait « Scène » ; l’IA n’évalue que tes répliques en jeu de rôle'
+    ];
+
+    function buildBuiltinV18Version(snapshot) {
+      return {
+        id: 'ver-v1-8',
+        tag: 'v1.8',
+        name: 'Langue parlée & jeu de rôle',
+        status: 'active',
+        locked: true,
+        createdAt: '2026-12-13T18:00:00.000Z',
+        changelog: [...V18_CHANGELOG],
+        modules: ['Shadowing', 'Débat', 'Interview', 'Zero Filler', 'Parcours', 'Progression', 'FR / EN', 'Coach IA', 'Voix Gemini', 'Jeu de rôle'],
+        snapshot: snapshot || JSON.parse(JSON.stringify(buildBaselineV1Version().snapshot)),
+        htmlArchive: null
+      };
+    }
+
     function buildBuiltinVersions() {
       const v10 = buildBaselineV1Version();
       v10.status = 'archived';
@@ -2686,7 +2738,9 @@
       v15.status = 'archived';
       const v16 = buildBuiltinV16Version();
       v16.status = 'archived';
-      return [buildBuiltinV17Version(), v16, v15, v14, v13, v12, v11, v10];
+      const v17 = buildBuiltinV17Version();
+      v17.status = 'archived';
+      return [buildBuiltinV18Version(), v17, v16, v15, v14, v13, v12, v11, v10];
     }
 
     let appState = loadState();
@@ -2749,7 +2803,7 @@
         if (!raw) {
           const fresh = JSON.parse(JSON.stringify(defaultState));
           fresh.versions = buildBuiltinVersions();
-          fresh.activeVersionId = 'ver-v1-7';
+          fresh.activeVersionId = 'ver-v1-8';
           return fresh;
         }
         const parsed = JSON.parse(raw);
@@ -2769,7 +2823,8 @@
         const needsV15 = !versions.some(v => v.id === 'ver-v1-5');
         const needsV16 = !versions.some(v => v.id === 'ver-v1-6');
         const needsV17 = !versions.some(v => v.id === 'ver-v1-7');
-        if (needsV11 || needsV12 || needsV13 || needsV14 || needsV15 || needsV16 || needsV17) {
+        const needsV18 = !versions.some(v => v.id === 'ver-v1-8');
+        if (needsV11 || needsV12 || needsV13 || needsV14 || needsV15 || needsV16 || needsV17 || needsV18) {
           const migrationSnapshot = {
             settings: { ...defaultState.settings, ...(parsed.settings || {}) },
             fillerWords: Array.isArray(parsed.fillerWords) ? [...parsed.fillerWords] : [...DEFAULT_FILLERS],
@@ -2810,8 +2865,13 @@
             v16.status = 'archived';
             versions.unshift(v16);
           }
-          if (needsV17) versions.unshift(buildBuiltinV17Version(migrationSnapshot));
-          activeId = 'ver-v1-7';
+          if (needsV17) {
+            const v17 = buildBuiltinV17Version(JSON.parse(JSON.stringify(migrationSnapshot)));
+            v17.status = 'archived';
+            versions.unshift(v17);
+          }
+          if (needsV18) versions.unshift(buildBuiltinV18Version(migrationSnapshot));
+          activeId = 'ver-v1-8';
         }
 
         return {
@@ -3021,6 +3081,7 @@
       debateCategory: 'Tous',
       shadowMode: 'phrase',      // phrase | simultane | prompteur
       shadowPrompterWpm: 140,    // vitesse du téléprompteur (mots/min)
+      roleplayHideMine: false,   // jeu de rôle : cacher ses propres répliques
       shadowRepeat: 'auto',      // 'auto' ou nombre de secondes pour répéter chaque phrase
       shadowModelVoice: true,    // la voix lit la phrase avant votre tour
       shadowShowNext: true,      // aperçu de la phrase suivante
@@ -3147,11 +3208,12 @@
           </div>
           <div class="pt-4">
             <label class="block text-xs font-semibold text-zinc-300 mb-2">Mode de défilement</label>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
               ${[
                 { v: 'phrase', t: '🔁 Phrase par phrase', d: 'La voix lit, puis tu répètes' },
                 { v: 'simultane', t: '🗣️ Simultané', d: 'Tu parles en même temps que la voix' },
-                { v: 'prompteur', t: '📜 Téléprompteur', d: 'Le texte défile, tu lis à voix haute' }
+                { v: 'prompteur', t: '📜 Téléprompteur', d: 'Le texte défile, tu lis à voix haute' },
+                { v: 'roleplay', t: '🎭 Jeu de rôle', d: 'L’appli joue l’autre personnage, tu dis tes répliques' }
               ].map(o => `
                 <button type="button" onclick="configState.shadowMode='${o.v}'; renderSessionConfigPanel();" class="p-3 rounded-xl text-left border transition ${
                   configState.shadowMode === o.v
@@ -3164,6 +3226,12 @@
               `).join('')}
             </div>
           </div>
+          ${configState.shadowMode === 'roleplay' ? `
+          <label class="mt-4 flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-card border border-borderSubtle cursor-pointer">
+            <span><span class="block text-xs font-semibold text-white">🙈 Cacher mes répliques</span><span class="text-[11px] text-zinc-400">Seuls les premiers mots s'affichent : tu retrouves la suite de mémoire</span></span>
+            <input type="checkbox" ${configState.roleplayHideMine ? 'checked' : ''} onchange="configState.roleplayHideMine=this.checked" class="w-4 h-4 accent-indigo-500" />
+          </label>
+          <p class="text-[11px] text-zinc-500 mt-2">Seules les scènes à plusieurs personnages sont proposées (Scènes, Conversations, Molière…).</p>` : ''}
           ${configState.shadowMode === 'prompteur' ? `
           <div class="pt-4">
             <label class="block text-xs font-semibold text-zinc-300 mb-2">Vitesse du téléprompteur</label>
@@ -3388,8 +3456,10 @@
           source: 'Votre sujet personnalisé',
           lines: splitIntoLines(c.text).map(t => ({ t, f: c.hint || '' }))
         }));
-        let pool = byCategory([...L(ALL_SHADOWING_SCRIPTS), ...customMapped], shadowingCategory);
-        if (!pool.length) pool = L(ALL_SHADOWING_SCRIPTS);
+        const rp = configState.shadowMode === 'roleplay';
+        const base = rp ? L(ALL_SHADOWING_SCRIPTS).filter(isDialogue) : [...L(ALL_SHADOWING_SCRIPTS), ...customMapped];
+        let pool = byCategory(base, shadowingCategory);
+        if (!pool.length) pool = rp ? L(ALL_SHADOWING_SCRIPTS).filter(isDialogue) : L(ALL_SHADOWING_SCRIPTS);
         return { pool: byDifficulty(pool), keyOf: e => e.id };
       }
       if (mode === 'debate') {
@@ -3490,8 +3560,9 @@
           hint: 'Écoutez chaque phrase, puis répétez-la en imitant le rythme, les pauses et l’intonation. Ne cherchez pas la perfection : gardez le flow.',
           category: item.type,
           lines: item.lines.map(l => ({ ...l })),
+          myRole: isDialogue(item) ? myRoleIn(item) : null,
           lineIndex: 0,
-          linePhase: 'ready',      // ready | listen | repeat
+          linePhase: 'ready',      // ready | listen | repeat | simul | prompteur | mine | theirs
           lineRemainingMs: 0,
           repeatMs: 0,
           speechRate: item.rate || 1.0,
@@ -3711,7 +3782,9 @@
         phaseLabel.className = 'text-xs font-extrabold uppercase tracking-[0.2em] text-amber-400';
       } else {
         phaseLabel.textContent = mode === 'shadowing'
-          ? (payload.linePhase === 'simul' ? '🗣️ PARLEZ EN MÊME TEMPS QUE LA VOIX'
+          ? (payload.linePhase === 'mine' ? '🎭 À TOI — TA RÉPLIQUE'
+            : payload.linePhase === 'theirs' ? '👂 ÉCOUTE TON PARTENAIRE'
+            : payload.linePhase === 'simul' ? '🗣️ PARLEZ EN MÊME TEMPS QUE LA VOIX'
             : payload.linePhase === 'prompteur' ? '📜 LISEZ À VOIX HAUTE'
             : payload.linePhase === 'listen' ? '🔊 ÉCOUTEZ LA PHRASE' : '🎙️ À VOUS — RÉPÉTEZ')
           : 'PRISE DE PAROLE EN COURS — À VOUS';
@@ -3749,7 +3822,15 @@
 
       // Sujet principal (masquable en Shadowing pour écoute pure)
       const titleEl = document.getElementById('sessionPromptTitle');
-      const scrolling = mode === 'shadowing' && phase === 'SPEAK' && (payload.linePhase === 'simul' || payload.linePhase === 'prompteur');
+      const scrolling = mode === 'shadowing' && phase === 'SPEAK' && ['simul', 'prompteur', 'mine', 'theirs'].includes(payload.linePhase);
+      // Modes défilants : chrono plus petit pour laisser la place au texte sur téléphone
+      const tw = document.getElementById('timerWrap');
+      if (tw) { tw.classList.toggle('w-20', scrolling); tw.classList.toggle('h-20', scrolling); tw.classList.toggle('w-28', !scrolling); tw.classList.toggle('h-28', !scrolling); }
+      const td = document.getElementById('timerDisplay');
+      if (td) { td.classList.toggle('text-lg', scrolling); td.classList.toggle('text-2xl', !scrolling); }
+      const tl = document.getElementById('timerSubLabel');
+      if (tl) tl.classList.toggle('hidden', scrolling);
+      document.getElementById('sessionPromptSubtitle').classList.toggle('hidden', scrolling);
       if (scrolling) {
         titleEl.textContent = payload.title;
         document.getElementById('sessionPromptSubtitle').textContent = payload.source;
@@ -3783,21 +3864,27 @@
           </div>
         `;
       } else if (scrolling) {
-        const isSimul = payload.linePhase === 'simul';
+        const isRole = payload.linePhase === 'mine' || payload.linePhase === 'theirs';
+        const isSimul = payload.linePhase === 'simul' || payload.linePhase === 'theirs';
         const pct = !isSimul && payload.repeatMs ? Math.max(0, (payload.lineRemainingMs / payload.repeatMs) * 100) : 100;
+        const hideMine = isRole && configState.roleplayHideMine;
+        const cueOf = (t) => { const w = String(t).split(/\s+/); return w.slice(0, 2).join(' ') + (w.length > 2 ? ' …' : ''); };
         widgetHtml = `
           <div class="p-4 rounded-2xl bg-card border border-borderSubtle space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span class="text-zinc-400">Phrase <strong class="text-white">${payload.lineIndex + 1}</strong> / ${payload.lines.length} · Extrait ${payload.scriptsDone + 1}</span>
-              <span class="px-2.5 py-1 rounded-lg font-bold ${isSimul ? 'bg-indigo-500/20 text-indigo-300' : 'bg-emerald-500/20 text-emerald-300'}">${isSimul ? '🗣️ Simultané' : `📜 ${configState.shadowPrompterWpm} mots/min`}</span>
+              <span class="px-2.5 py-1 rounded-lg font-bold ${isSimul ? 'bg-indigo-500/20 text-indigo-300' : 'bg-emerald-500/20 text-emerald-300'}">${isRole ? (payload.linePhase === 'mine' ? '🎭 À toi !' : `👂 ${escapeHtml((payload.lines[payload.lineIndex] || {}).s || '')}`) : isSimul ? '🗣️ Simultané' : `📜 ${configState.shadowPrompterWpm} mots/min`}</span>
             </div>
             ${!isSimul ? `<div class="w-full h-1.5 bg-obsidian rounded-full overflow-hidden"><div id="lineProgressBar" class="h-full rounded-full bg-emerald-400" style="width:${pct}%"></div></div>` : ''}
             <div id="scrollTextBox" class="relative max-h-72 overflow-y-auto text-left space-y-3 py-2 scroll-smooth">
               ${payload.lines.map((l, i) => {
                 const cur = i === payload.lineIndex;
-                const cls = cur ? 'text-white text-lg sm:text-xl font-bold' : (i < payload.lineIndex ? 'text-zinc-600 text-sm' : 'text-zinc-400 text-sm');
-                const words = String(l.t).split(/(\s+)/).map((w, j) => (/\s+/.test(w) ? w : `<span data-w="${j}" class="transition-colors">${escapeHtml(w)}</span>`)).join('');
-                return `<p id="scrollLine-${i}" class="leading-relaxed transition-all ${cls}">${l.s ? `<span class="block text-[11px] font-bold uppercase tracking-wider text-violet-300">${escapeHtml(l.s)}</span>` : ''}${cur ? words : escapeHtml(l.t)}</p>`;
+                const isMine = isRole && l.s === payload.myRole;
+                const cls = cur ? `${isMine ? 'text-emerald-200' : 'text-white'} text-lg sm:text-xl font-bold` : (i < payload.lineIndex ? 'text-zinc-600 text-sm' : 'text-zinc-400 text-sm');
+                const shown = isMine && hideMine && i >= payload.lineIndex ? cueOf(l.t) : l.t;
+                const words = String(shown).split(/(\s+)/).map((w, j) => (/\s+/.test(w) ? w : `<span data-w="${j}" class="transition-colors">${escapeHtml(w)}</span>`)).join('');
+                const who = l.s ? `<span class="block text-[11px] font-bold uppercase tracking-wider ${isMine ? 'text-emerald-300' : 'text-violet-300'}">${escapeHtml(l.s)}${isMine && !SELF_ROLE.test(l.s.trim()) ? ' · toi' : ''}</span>` : '';
+                return `<p id="scrollLine-${i}" class="leading-relaxed transition-all ${cls}">${who}${cur ? words : escapeHtml(shown)}</p>`;
               }).join('')}
             </div>
             ${(payload.lines[payload.lineIndex] || {}).f ? `<p class="text-xs text-amber-200/90">🎯 ${escapeHtml(payload.lines[payload.lineIndex].f)}</p>` : ''}
@@ -3808,7 +3895,7 @@
             </div>
             <div class="flex items-center justify-center gap-1.5">
               <span class="text-[11px] text-zinc-400 mr-1">Vitesse :</span>
-              ${isSimul
+              ${isSimul || isRole
                 ? [0.75, 0.9, 1.0, 1.15].map(sp => `
                   <button type="button" onclick="setShadowingSpeed(${sp})" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
                     payload.speechRate === sp ? 'bg-indigo-500/30 text-indigo-200 border border-indigo-500/50' : 'bg-surface text-zinc-400 hover:text-white'
@@ -3988,7 +4075,7 @@
       } else {
         if (mediaRecorder && mediaRecorder.state === 'paused') mediaRecorder.resume();
         if (shouldUseRecognition()) startSpeechRecognition();
-        if (activeSession.mode === 'shadowing' && (activeSession.payload.linePhase === 'listen' || activeSession.payload.linePhase === 'simul')) {
+        if (activeSession.mode === 'shadowing' && (['listen', 'simul', 'theirs'].includes(activeSession.payload.linePhase))) {
           startShadowLine(activeSession.payload.lineIndex);
           return;
         }
@@ -4114,6 +4201,31 @@
       if (log[log.length - 1] !== line.t) log.push(line.t);
 
       const scrollMode = configState.shadowMode || 'phrase';
+      if (scrollMode === 'roleplay' && p.myRole) {
+        const mine = line.s === p.myRole;
+        if (log.length && log[log.length - 1] === line.t) log[log.length - 1] = `${mine ? '[TOI]' : '[' + line.s + ']'} ${line.t}`;
+        if (mine) {
+          // À toi : temps pour dire ta réplique
+          p.linePhase = 'mine';
+          p.repeatMs = computeRepeatMs(line, 1) + 800;
+          p.lineRemainingMs = p.repeatMs;
+          playCue('tick');
+          renderActiveSessionUI();
+        } else {
+          // L'appli joue l'autre personnage
+          p.linePhase = 'theirs';
+          p.listenDeadline = Date.now() + estimateSpeechMs(line.t, p.speechRate) * 2 + 3000 + (geminiVoicesEnabled() ? 9000 : 0);
+          renderActiveSessionUI();
+          speakShadowLine(line, () => {
+            if (activeSession && activeSession.payload === p && p.listenToken === token && !activeSession.paused) {
+              setTimeout(() => {
+                if (activeSession && activeSession.payload === p && p.listenToken === token && !activeSession.paused) advanceShadowLine(1);
+              }, 350);
+            }
+          });
+        }
+        return;
+      }
       if (scrollMode === 'simultane' && window.speechSynthesis) {
         // Simultané : la voix lit sans pause, les mots s'allument, on enchaîne la phrase suivante
         p.linePhase = 'simul';
@@ -4196,12 +4308,14 @@
         // Un seul extrait avec ces réglages : on élargit (même type, tous niveaux, puis même langue)
         const isEn = (old.lang || '').startsWith('en');
         const sameLang = ALL_SHADOWING_SCRIPTS.filter(sc => (sc.lang || 'fr-FR').startsWith(isEn ? 'en' : 'fr'));
-        let wider = sameLang.filter(sc => sc.category === configState.shadowingCategory && topicSeenKey('shadowing', sc.id) !== old.topicKey);
-        if (!wider.length) wider = sameLang.filter(sc => topicSeenKey('shadowing', sc.id) !== old.topicKey);
+        const okType = sc => configState.shadowMode !== 'roleplay' || isDialogue(sc);
+        let wider = sameLang.filter(sc => okType(sc) && sc.category === configState.shadowingCategory && topicSeenKey('shadowing', sc.id) !== old.topicKey);
+        if (!wider.length) wider = sameLang.filter(sc => okType(sc) && topicSeenKey('shadowing', sc.id) !== old.topicKey);
         if (wider.length) {
           const { item, key } = pickFreshItem('shadowing', wider, sc => sc.id);
           fresh = { ...fresh, topicKey: key, lang: item.lang || 'fr-FR', title: item.title, subtitle: `${item.type} · ${item.source}`,
-            source: item.source, type: item.type, category: item.type, lines: item.lines.map(l => ({ ...l })), speechRate: item.rate || 1.0 };
+            source: item.source, type: item.type, category: item.type, lines: item.lines.map(l => ({ ...l })), speechRate: item.rate || 1.0,
+            myRole: isDialogue(item) ? myRoleIn(item) : null };
         }
       }
       fresh.linesDone = old.linesDone;
@@ -4222,11 +4336,11 @@
         beginShadowRepeat();
         return;
       }
-      if (p.linePhase === 'simul') {
+      if (p.linePhase === 'simul' || p.linePhase === 'theirs') {
         if (p.listenDeadline && Date.now() > p.listenDeadline) advanceShadowLine(1);
         return;
       }
-      if (p.linePhase !== 'repeat' && p.linePhase !== 'prompteur') return;
+      if (p.linePhase !== 'repeat' && p.linePhase !== 'prompteur' && p.linePhase !== 'mine') return;
       p.lineRemainingMs -= 100;
       const bar = document.getElementById('lineProgressBar');
       const lbl = document.getElementById('lineCountdown');
@@ -4787,6 +4901,9 @@ Règles :
         modeGuidance(ctx.mode),
         `Sujet : ${ctx.title}`
       ];
+      if (ctx.modelLines.length && ctx.modelLines.some(l => l.startsWith('[TOI]'))) {
+        parts.push(`Jeu de rôle : l'appli (voix de synthèse) joue les autres personnages ; l'utilisateur dit seulement les répliques marquées [TOI]. N'évalue que celles-ci (fidélité, naturel, jeu d'acteur, intonation).`);
+      }
       if (ctx.modelLines.length) parts.push(`Texte modèle à répéter (dans l'ordre) :\n${ctx.modelLines.map((l, i) => `${i + 1}. ${l}`).join('\n')}`);
       if (ctx.side) parts.push(`Position à défendre : ${ctx.side}${ctx.sideChanges ? ` (l'utilisateur a dû changer de camp ${ctx.sideChanges} fois en cours de route)` : ''}.`);
       if (ctx.connector) parts.push(`Connecteur imposé à placer : « ${ctx.connector} ».`);
@@ -5249,7 +5366,7 @@ Règles :
     function prefetchScriptVoices(p) {
       if (!geminiVoicesEnabled() || !p || !p.lines) return;
       p.voiceJobs = p.voiceJobs || {};
-      const queue = p.lines.map((l, i) => i);
+      const queue = p.lines.map((l, i) => i).filter(i => !(configState.shadowMode === 'roleplay' && p.myRole && p.lines[i].s === p.myRole));
       let running = 0;
       const next = () => {
         while (running < 2 && queue.length && geminiVoicesEnabled()) {
@@ -6601,7 +6718,7 @@ Règles :
             customTopics: Array.isArray(parsed.customTopics) ? parsed.customTopics : [],
             completedTrailSteps: Array.isArray(parsed.completedTrailSteps) ? parsed.completedTrailSteps : [],
             history: Array.isArray(parsed.history) ? parsed.history : [],
-            activeVersionId: parsed.activeVersionId || 'ver-v1-7',
+            activeVersionId: parsed.activeVersionId || 'ver-v1-8',
             topicSeen: parsed.topicSeen && typeof parsed.topicSeen === 'object' ? parsed.topicSeen : {},
             versions: Array.isArray(parsed.versions) && parsed.versions.length ? parsed.versions : buildBuiltinVersions()
           };
@@ -6635,13 +6752,13 @@ Règles :
 
       appState = JSON.parse(JSON.stringify(defaultState));
       appState.versions = buildBuiltinVersions();
-      appState.activeVersionId = 'ver-v1-7';
+      appState.activeVersionId = 'ver-v1-8';
       saveState();
       resetConfirmArmed = false;
       btn.textContent = "Réinitialiser";
       renderSettingsView();
       updateSidebarGoal();
-      showToast("Application réinitialisée sur v1.7.", "info");
+      showToast("Application réinitialisée sur v1.8.", "info");
     }
 
     /* =========================================================================

@@ -3710,6 +3710,9 @@
 
       timerInterval = setInterval(async () => {
         if (!activeSession || activeSession.paused) return;
+        // Shadowing (phrase par phrase, jeu de rôle) : le chrono ne tourne que pendant TON temps de parole
+        if (activeSession.phase === 'SPEAK' && activeSession.mode === 'shadowing'
+            && ['listen', 'theirs'].includes(activeSession.payload.linePhase)) return;
 
         activeSession.remaining -= 1;
         if (activeSession.phase === 'SPEAK') {
@@ -3888,6 +3891,9 @@
               }).join('')}
             </div>
             ${(payload.lines[payload.lineIndex] || {}).f ? `<p class="text-xs text-amber-200/90">🎯 ${escapeHtml(payload.lines[payload.lineIndex].f)}</p>` : ''}
+            ${payload.linePhase === 'mine' ? `
+              <button type="button" onclick="advanceShadowLine(1)" class="w-full py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-obsidian font-bold text-sm">✓ J'ai fini ma réplique</button>` : ''}
+            ${payload.linePhase === 'theirs' ? `<p class="text-[11px] text-zinc-500">⏸ Le chrono s'arrête pendant que ton partenaire parle : seul ton temps de parole compte.</p>` : ''}
             <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
               <button type="button" onclick="advanceShadowLine(-1)" class="px-3 py-2 rounded-xl bg-surface border border-borderSubtle text-xs font-semibold text-zinc-300 hover:text-white">⏮ Précédente</button>
               <button type="button" onclick="replayShadowLine()" class="px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-bold">🔁 Reprendre la phrase</button>
@@ -4207,7 +4213,7 @@
         if (mine) {
           // À toi : temps pour dire ta réplique
           p.linePhase = 'mine';
-          p.repeatMs = computeRepeatMs(line, 1) + 800;
+          p.repeatMs = Math.max(3500, Math.round(estimateSpeechMs(line.t, 1) * 1.6 + 1800));
           p.lineRemainingMs = p.repeatMs;
           playCue('tick');
           renderActiveSessionUI();
@@ -5169,6 +5175,14 @@ Règles :
 
     const TTS_MODEL_STORAGE = 'anitche_gemini_tts_model';
     const TTS_INDEX_STORAGE = 'anitche_tts_index';     // clé -> [taille, date d'usage]
+    // v1.8.1 : les anciennes voix gardées contenaient les consignes lues à voix haute → on les efface une fois
+    try {
+      if (localStorage.getItem('anitche_tts_version') !== '2') {
+        localStorage.setItem('anitche_tts_version', '2');
+        localStorage.removeItem('anitche_tts_index');
+        try { indexedDB.deleteDatabase('anitche-voices'); } catch (e) {}
+      }
+    } catch (e) {}
     const TTS_CACHE_MAX_BYTES = 120 * 1024 * 1024;     // ~120 Mo de voix gardées au maximum
     let ttsBlockedUntil = 0;                            // pause après une erreur de quota
     let ttsWarned = false;
@@ -5273,16 +5287,13 @@ Règles :
       return list[Math.max(0, sameGender.indexOf(line.s)) % list.length];
     }
 
+    // On n'envoie QUE le texte à dire : toute consigne ajoutée risquait d'être lue à voix haute.
     function ttsPrompt(p, line) {
-      const en = String(p.lang || '').startsWith('en');
-      const accent = en ? 'natural American English' : 'natural French from France';
-      const style = TYPE_STYLE[p.type] || TYPE_STYLE.Perso;
-      const direction = line.f ? ` Acting note (in French): ${line.f}` : '';
-      return `Read this aloud in ${accent}, ${style}. Sound like a real human, not a robot: natural intonation, breathing and pauses.${direction}\nRead only the text between the quotes, word for word, and say nothing else:\n"${line.t}"`;
+      return String(line.t);
     }
 
     function ttsKey(model, voice, p, line) {
-      return [model, voice, p.lang, p.type, line.f || '', line.t].join('|');
+      return ['v2', model, voice, p.lang, line.t].join('|');
     }
 
     /* ----- Génération ----- */
@@ -5329,7 +5340,10 @@ Règles :
           contents: [{ parts: [{ text: ttsPrompt(p, line) }] }],
           generationConfig: {
             responseModalities: ['AUDIO'],
-            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } }
+            speechConfig: {
+              languageCode: String(p.lang || 'fr-FR').startsWith('en') ? 'en-US' : 'fr-FR',
+              voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } }
+            }
           }
         };
         const call = (m) => geminiFetch(`${GEMINI_BASE}/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`, {

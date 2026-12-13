@@ -110,7 +110,7 @@
             <div class="flex items-center gap-2">
               <h1 class="font-bold text-base tracking-tight text-white leading-none">Anitché</h1>
               <button onclick="switchView('versions')" id="sidebarVersionBadge" title="Ouvrir la bibliothèque des versions" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-500/40 text-indigo-300 hover:bg-indigo-500/35 transition">
-                v1.6
+                v1.7
               </button>
             </div>
             <p class="text-xs text-zinc-400 mt-1">Éloquence &amp; Répartie</p>
@@ -199,7 +199,7 @@
               <span>⚡ SALLE D'ENTRAÎNEMENT VOCAL</span>
             </div>
             <button onclick="switchView('versions')" id="homeActiveVersionPill" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold hover:bg-emerald-500/25 transition">
-              <span>🗂️ Version active : v1.6</span>
+              <span>🗂️ Version active : v1.7</span>
             </button>
           </div>
           <h2 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
@@ -766,6 +766,8 @@
               </button>
             </div>
           </div>
+
+          <div id="voiceSettingsBox" class="space-y-3"></div>
         </div>
 
         <!-- Analyse IA (Gemini) -->
@@ -2470,7 +2472,7 @@
       customTopics: [], // { id, mode, difficulty, text, hint, category }
       completedTrailSteps: [],
       history: [], // { id, date, mode, topic, difficulty, durationSec, ratings, notes, extraInfo }
-      activeVersionId: 'ver-v1-6',
+      activeVersionId: 'ver-v1-7',
       versions: [],
       topicSeen: {}
     };
@@ -2646,6 +2648,29 @@
       };
     }
 
+    const V17_CHANGELOG = [
+      'Voix naturelles Gemini : ton adapté à chaque texte (orateur, acteur, rappeur, conversation…) et à chaque conseil de jeu',
+      'Une voix différente par personnage dans les conversations ; anglais américain, français de France',
+      'Voix préparées pendant la préparation puis gardées sur l’appareil (rejouables sans réseau ni quota)',
+      'Secours automatique sur la meilleure voix de l’iPhone (Premium / Améliorée en priorité)',
+      'Paramètres : test des voix FR / EN, taille des voix gardées, bouton pour les vider'
+    ];
+
+    function buildBuiltinV17Version(snapshot) {
+      return {
+        id: 'ver-v1-7',
+        tag: 'v1.7',
+        name: 'Voix naturelles',
+        status: 'active',
+        locked: true,
+        createdAt: '2026-12-13T12:00:00.000Z',
+        changelog: [...V17_CHANGELOG],
+        modules: ['Shadowing', 'Débat', 'Interview', 'Zero Filler', 'Parcours', 'Progression', 'FR / EN', 'Coach IA', 'Voix Gemini'],
+        snapshot: snapshot || JSON.parse(JSON.stringify(buildBaselineV1Version().snapshot)),
+        htmlArchive: null
+      };
+    }
+
     function buildBuiltinVersions() {
       const v10 = buildBaselineV1Version();
       v10.status = 'archived';
@@ -2659,7 +2684,9 @@
       v14.status = 'archived';
       const v15 = buildBuiltinV15Version();
       v15.status = 'archived';
-      return [buildBuiltinV16Version(), v15, v14, v13, v12, v11, v10];
+      const v16 = buildBuiltinV16Version();
+      v16.status = 'archived';
+      return [buildBuiltinV17Version(), v16, v15, v14, v13, v12, v11, v10];
     }
 
     let appState = loadState();
@@ -2722,7 +2749,7 @@
         if (!raw) {
           const fresh = JSON.parse(JSON.stringify(defaultState));
           fresh.versions = buildBuiltinVersions();
-          fresh.activeVersionId = 'ver-v1-6';
+          fresh.activeVersionId = 'ver-v1-7';
           return fresh;
         }
         const parsed = JSON.parse(raw);
@@ -2741,7 +2768,8 @@
         const needsV14 = !versions.some(v => v.id === 'ver-v1-4');
         const needsV15 = !versions.some(v => v.id === 'ver-v1-5');
         const needsV16 = !versions.some(v => v.id === 'ver-v1-6');
-        if (needsV11 || needsV12 || needsV13 || needsV14 || needsV15 || needsV16) {
+        const needsV17 = !versions.some(v => v.id === 'ver-v1-7');
+        if (needsV11 || needsV12 || needsV13 || needsV14 || needsV15 || needsV16 || needsV17) {
           const migrationSnapshot = {
             settings: { ...defaultState.settings, ...(parsed.settings || {}) },
             fillerWords: Array.isArray(parsed.fillerWords) ? [...parsed.fillerWords] : [...DEFAULT_FILLERS],
@@ -2777,8 +2805,13 @@
             v15.status = 'archived';
             versions.unshift(v15);
           }
-          if (needsV16) versions.unshift(buildBuiltinV16Version(migrationSnapshot));
-          activeId = 'ver-v1-6';
+          if (needsV16) {
+            const v16 = buildBuiltinV16Version(JSON.parse(JSON.stringify(migrationSnapshot)));
+            v16.status = 'archived';
+            versions.unshift(v16);
+          }
+          if (needsV17) versions.unshift(buildBuiltinV17Version(migrationSnapshot));
+          activeId = 'ver-v1-7';
         }
 
         return {
@@ -2851,8 +2884,8 @@
 
     function switchView(viewName) {
       // Stopper synthèse vocale si on quitte une session
-      if (viewName !== 'session' && window.speechSynthesis) {
-        window.speechSynthesis.cancel();
+      if (viewName !== 'session') {
+        try { stopVoicePlayback(); } catch (e) {}
       }
       document.querySelectorAll('.view-section').forEach(sec => sec.classList.add('hidden'));
       const target = document.getElementById(`view-${viewName}`);
@@ -3519,6 +3552,7 @@
       if (!activeSession || activeSession.phase !== 'PREP') return;
       if (window.speechSynthesis) window.speechSynthesis.cancel();
       activeSession.payload = pickExerciseForSession(activeSession.payload.topicKey);
+      if (activeSession.mode === 'shadowing') prefetchScriptVoices(activeSession.payload);
       activeSession.hintShown = false;
       activeSession.remaining = activeSession.prepTotal;
       renderActiveSessionUI();
@@ -3528,6 +3562,7 @@
     // iOS n'autorise le son (voix, bips) qu'après un geste de l'utilisateur :
     // on « déverrouille » la synthèse vocale et l'audio au moment du clic sur Commencer.
     function unlockAudioForIOS() {
+      try { unlockVoicePlayer(); } catch (e) {}
       try {
         if (window.speechSynthesis) {
           const u = new SpeechSynthesisUtterance(' ');
@@ -3573,6 +3608,7 @@
         wordCount: 0,
         payload
       };
+      if (activeSession.mode === 'shadowing') prefetchScriptVoices(payload);
       document.getElementById('liveTranscriptBox').classList.add('hidden');
       document.getElementById('liveTranscriptText').innerHTML = '<span class="text-zinc-500 italic">Parlez, le texte apparaîtra ici…</span>';
       document.getElementById('liveWpm').textContent = '— mots/min';
@@ -3737,7 +3773,10 @@
       if (mode === 'shadowing' && phase === 'PREP') {
         widgetHtml = `
           <div class="p-4 rounded-2xl bg-card border border-borderSubtle text-left space-y-2 max-h-72 overflow-y-auto">
-            <div class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">${payload.lines.length} phrases · lisez-les une fois à voix basse</div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">${payload.lines.length} phrases · lisez-les une fois à voix basse</div>
+              ${geminiVoicesEnabled() ? `<span id="voicePrepBadge" class="text-[11px] font-semibold text-violet-300">🎙️ Préparation des voix…</span>` : ''}
+            </div>
             ${payload.lines.map((l, i) => `
               <p class="text-sm text-zinc-200 leading-relaxed"><span class="text-zinc-500 tabular-nums mr-1.5">${i + 1}.</span>${l.s ? `<strong class="text-violet-300">${escapeHtml(l.s)} :</strong> ` : ''}${escapeHtml(l.t)}</p>
             `).join('')}
@@ -3875,6 +3914,7 @@
       }
 
       widget.innerHTML = widgetHtml;
+      if (mode === 'shadowing' && phase === 'PREP' && payload.voiceJobs) updateVoicePrepBadge(payload);
       const scrollBox = document.getElementById('scrollTextBox');
       const curLine = document.getElementById(`scrollLine-${payload.lineIndex}`);
       if (scrollBox && curLine) scrollBox.scrollTop = Math.max(0, curLine.offsetTop - scrollBox.clientHeight / 2 + curLine.clientHeight / 2);
@@ -3942,7 +3982,7 @@
       if (!activeSession || activeSession.phase !== 'SPEAK') return;
       activeSession.paused = !activeSession.paused;
       if (activeSession.paused) {
-        if (window.speechSynthesis) window.speechSynthesis.cancel();
+        stopVoicePlayback();
         if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.pause();
         stopSpeechRecognition();
       } else {
@@ -4056,26 +4096,9 @@
     }
 
     // Une voix différente par personnage quand le navigateur en propose plusieurs
-    function speakShadowLine(line, onDone, onBoundary = null) {
-      const p = activeSession.payload;
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(line.t);
-      u.lang = p.lang || 'fr-FR';
-      u.rate = p.speechRate || 1.0;
-      const voices = voicesForLang(u.lang);
-      if (voices.length) {
-        const speakers = [...new Set(p.lines.map(l => l.s).filter(Boolean))];
-        const idx = line.s ? Math.max(0, speakers.indexOf(line.s)) : 0;
-        u.voice = voices[idx % voices.length];
-        if (line.s && voices.length === 1 && idx % 2 === 1) u.pitch = 0.8; // une seule voix : on change la hauteur
-      } else if (u.lang.startsWith('en') && !p.warnedNoVoice) {
-        p.warnedNoVoice = true;
-        showToast("Aucune voix anglaise installée : la lecture utilisera la voix par défaut.", "warning");
-      }
-      u.onend = onDone;
-      u.onerror = onDone;
-      if (onBoundary) u.onboundary = onBoundary;
-      window.speechSynthesis.speak(u);
+    // Lit une phrase : voix Gemini naturelle si disponible, sinon meilleure voix de l'appareil
+    function speakShadowLine(line, onDone, onWord = null) {
+      playLineVoice(activeSession.payload, line, onDone, onWord);
     }
 
     function startShadowLine(index) {
@@ -4094,11 +4117,11 @@
       if (scrollMode === 'simultane' && window.speechSynthesis) {
         // Simultané : la voix lit sans pause, les mots s'allument, on enchaîne la phrase suivante
         p.linePhase = 'simul';
-        p.listenDeadline = Date.now() + estimateSpeechMs(line.t, p.speechRate) * 2 + 3000;
+        p.listenDeadline = Date.now() + estimateSpeechMs(line.t, p.speechRate) * 2 + 3000 + (geminiVoicesEnabled() ? 9000 : 0);
         renderActiveSessionUI();
         const starts = [];
         String(line.t).replace(/\S+/g, (w, off) => { starts.push(off); return w; });
-        const lineStart = Date.now();
+        let lineStart = Date.now();
         const minDur = estimateSpeechMs(line.t, p.speechRate) * 0.6; // si la voix est muette ou coupée, on laisse le temps de lire
         speakShadowLine(line, () => {
           if (activeSession && activeSession.payload === p && p.listenToken === token && !activeSession.paused) {
@@ -4106,10 +4129,8 @@
               if (activeSession && activeSession.payload === p && p.listenToken === token && !activeSession.paused) advanceShadowLine(1);
             }, Math.max(200, minDur - (Date.now() - lineStart)));
           }
-        }, (ev) => {
-          if (p.listenToken !== token || typeof ev.charIndex !== 'number') return;
-          let wi = 0;
-          while (wi + 1 < starts.length && starts[wi + 1] <= ev.charIndex) wi++;
+        }, (wi) => {
+          if (p.listenToken !== token) return;
           const lineEl = document.getElementById(`scrollLine-${p.lineIndex}`);
           if (!lineEl) return;
           lineEl.querySelectorAll('span[data-w]').forEach((el, k) => {
@@ -4129,7 +4150,7 @@
       }
       if (configState.shadowModelVoice !== false && window.speechSynthesis) {
         p.linePhase = 'listen';
-        p.listenDeadline = Date.now() + estimateSpeechMs(line.t, p.speechRate) * 2 + 2500; // filet de sécurité
+        p.listenDeadline = Date.now() + estimateSpeechMs(line.t, p.speechRate) * 2 + 2500 + (geminiVoicesEnabled() ? 9000 : 0); // filet de sécurité
         renderActiveSessionUI();
         speakShadowLine(line, () => {
           if (activeSession && activeSession.payload === p && p.listenToken === token && p.linePhase === 'listen' && !activeSession.paused) {
@@ -4189,6 +4210,7 @@
       if (old.userRate) { fresh.speechRate = old.userRate; fresh.userRate = old.userRate; }
       fresh.transcriptMode = old.transcriptMode;
       activeSession.payload = fresh;
+      prefetchScriptVoices(fresh);
       showToast(`Nouvel extrait : ${fresh.title}`, 'info');
       startShadowLine(0);
     }
@@ -4220,6 +4242,7 @@
     }
 
     function stopShadowEngine() {
+      stopVoicePlayback();
       clearInterval(lineTimer);
       lineTimer = null;
       if (activeSession && activeSession.payload) activeSession.payload.listenToken = (activeSession.payload.listenToken || 0) + 1;
@@ -4993,7 +5016,10 @@ Règles :
       if (!key) { showToast("Colle ta clé Gemini dans le champ.", 'warning'); return; }
       setGeminiKey(key);
       setGeminiModel('');
+      try { localStorage.removeItem('anitche_gemini_tts_model'); } catch (e) {}
+      ttsBlockedUntil = 0; ttsWarned = false;
       renderGeminiSettings();
+      renderVoiceSettings();
       testGeminiKey();
     }
 
@@ -5015,7 +5041,372 @@ Règles :
       setGeminiKey('');
       setGeminiModel('');
       renderGeminiSettings();
+      renderVoiceSettings();
       showToast("Clé supprimée de cet appareil.", 'info');
+    }
+
+    /* =========================================================================
+       16. VOIX NATURELLES — Gemini TTS (avec ta clé) + meilleure voix iPhone en secours
+       Chaque phrase est générée une fois, puis gardée sur l'appareil (IndexedDB).
+       ========================================================================= */
+
+    const TTS_MODEL_STORAGE = 'anitche_gemini_tts_model';
+    const TTS_INDEX_STORAGE = 'anitche_tts_index';     // clé -> [taille, date d'usage]
+    const TTS_CACHE_MAX_BYTES = 120 * 1024 * 1024;     // ~120 Mo de voix gardées au maximum
+    let ttsBlockedUntil = 0;                            // pause après une erreur de quota
+    let ttsWarned = false;
+    const ttsInflight = new Map();                      // clé -> promesse de génération
+
+    // Un seul lecteur audio, « déverrouillé » au premier appui (exigence iOS)
+    const voicePlayer = new Audio();
+    voicePlayer.preload = 'auto';
+    try { voicePlayer.preservesPitch = true; voicePlayer.webkitPreservesPitch = true; } catch (e) {}
+    const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+    let voicePlayerUnlocked = false;
+    function unlockVoicePlayer() {
+      if (voicePlayerUnlocked) return;
+      try {
+        voicePlayer.src = SILENT_WAV;
+        const pr = voicePlayer.play();
+        if (pr && pr.then) pr.then(() => { voicePlayerUnlocked = true; }).catch(() => {});
+      } catch (e) {}
+    }
+
+    function geminiVoicesEnabled() {
+      return !!getGeminiKey() && appState.settings.geminiVoices !== false && Date.now() > ttsBlockedUntil;
+    }
+
+    /* ----- Cache des voix ----- */
+    function voicesDb() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open('anitche-voices', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('tts');
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    async function ttsStore(mode, fn) {
+      const db = await voicesDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('tts', mode);
+        const req = fn(tx.objectStore('tts'));
+        tx.oncomplete = () => resolve(req ? req.result : undefined);
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+    function ttsIndex() { try { return JSON.parse(localStorage.getItem(TTS_INDEX_STORAGE) || '{}'); } catch (e) { return {}; } }
+    function saveTtsIndex(idx) { try { localStorage.setItem(TTS_INDEX_STORAGE, JSON.stringify(idx)); } catch (e) {} }
+    function ttsCacheBytes() { return Object.values(ttsIndex()).reduce((a, v) => a + (v[0] || 0), 0); }
+
+    async function ttsCacheGet(key) {
+      if (!ttsIndex()[key]) return null;
+      try {
+        const blob = await ttsStore('readonly', s => s.get(key));
+        if (blob) { const idx = ttsIndex(); if (idx[key]) { idx[key][1] = Date.now(); saveTtsIndex(idx); } }
+        return blob || null;
+      } catch (e) { return null; }
+    }
+    async function ttsCachePut(key, blob) {
+      try {
+        await ttsStore('readwrite', s => s.put(blob, key));
+        const idx = ttsIndex();
+        idx[key] = [blob.size, Date.now()];
+        // On supprime les voix les moins récemment utilisées au-delà de la limite
+        let total = Object.values(idx).reduce((a, v) => a + v[0], 0);
+        const old = Object.entries(idx).sort((a, b) => a[1][1] - b[1][1]);
+        const toDelete = [];
+        while (total > TTS_CACHE_MAX_BYTES && old.length) { const [k, v] = old.shift(); total -= v[0]; delete idx[k]; toDelete.push(k); }
+        saveTtsIndex(idx);
+        if (toDelete.length) await ttsStore('readwrite', s => { toDelete.forEach(k => s.delete(k)); return null; });
+      } catch (e) {}
+    }
+    async function clearVoiceCache() {
+      try { await ttsStore('readwrite', s => s.clear()); } catch (e) {}
+      saveTtsIndex({});
+      renderVoiceSettings();
+      showToast("Voix gardées supprimées de cet appareil.", 'info');
+    }
+
+    /* ----- Choix des voix ----- */
+    const GEMINI_VOICES = { male: ['Orus', 'Charon', 'Puck', 'Fenrir'], female: ['Kore', 'Aoede', 'Leda', 'Zephyr'] };
+    const NARRATOR_BY_TYPE = { Discours: 'Charon', Classique: 'Charon', Monologue: 'Orus', Flow: 'Fenrir', Récit: 'Puck', Présentation: 'Orus', Conversation: 'Orus', Échauffement: 'Kore', Perso: 'Kore' };
+    const FEMALE_SPEAKERS = /^(tata|auntie|maman|mum|mom|conseill|adviser|vendeuse|recrut|rh$|hr$|abena|la |madame|ms|mrs)/i;
+    const SELF_SPEAKERS = /^(toi|you|moi|me)$/i;
+    const TYPE_STYLE = {
+      Discours: 'like a great orator giving a speech, with conviction and pauses',
+      Classique: 'like a stage actor performing a classic text, expressive and rhythmic',
+      Monologue: 'like an actor in a TV drama, intimate and natural',
+      Flow: 'like a rapper delivering lyrics on a beat, rhythmic and confident',
+      Récit: 'like a storyteller telling a personal story to friends',
+      Présentation: 'like a confident professional presenting to colleagues',
+      Conversation: 'like a real everyday conversation, spontaneous',
+      Échauffement: 'clearly and naturally, at a comfortable pace',
+      Perso: 'clearly and naturally'
+    };
+
+    function voiceForLine(p, line) {
+      const type = p.type || 'Échauffement';
+      if (!line.s) return NARRATOR_BY_TYPE[type] || 'Kore';
+      if (SELF_SPEAKERS.test(line.s.trim())) return 'Orus';
+      const isFemale = FEMALE_SPEAKERS.test(line.s.trim()) || (/^(seller)$/i.test(line.s) && /waakye/.test(p.topicKey || ''));
+      // Personnages différents = voix différentes
+      const others = [...new Set(p.lines.map(l => l.s).filter(s => s && !SELF_SPEAKERS.test(s.trim())))];
+      const sameGender = others.filter(s => (FEMALE_SPEAKERS.test(s.trim()) || (/^(seller)$/i.test(s) && /waakye/.test(p.topicKey || ''))) === isFemale);
+      const list = isFemale ? GEMINI_VOICES.female : GEMINI_VOICES.male.filter(v => v !== 'Orus');
+      return list[Math.max(0, sameGender.indexOf(line.s)) % list.length];
+    }
+
+    function ttsPrompt(p, line) {
+      const en = String(p.lang || '').startsWith('en');
+      const accent = en ? 'natural American English' : 'natural French from France';
+      const style = TYPE_STYLE[p.type] || TYPE_STYLE.Perso;
+      const direction = line.f ? ` Acting note (in French): ${line.f}` : '';
+      return `Read this aloud in ${accent}, ${style}. Sound like a real human, not a robot: natural intonation, breathing and pauses.${direction}\nRead only the text between the quotes, word for word, and say nothing else:\n"${line.t}"`;
+    }
+
+    function ttsKey(model, voice, p, line) {
+      return [model, voice, p.lang, p.type, line.f || '', line.t].join('|');
+    }
+
+    /* ----- Génération ----- */
+    async function resolveTtsModel(key, force = false) {
+      try { const c = localStorage.getItem(TTS_MODEL_STORAGE); if (c && !force) return c; } catch (e) {}
+      const data = await geminiFetch(`${GEMINI_BASE}/models?pageSize=200&key=${encodeURIComponent(key)}`, {}, 20000);
+      const names = (data.models || [])
+        .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+        .map(m => String(m.name || '').replace(/^models\//, ''))
+        .filter(n => /tts/.test(n) && /flash|pro/.test(n));
+      if (!names.length) throw new GeminiError("Aucune voix Gemini disponible pour cette clé.", 'model');
+      const version = n => parseFloat((n.match(/^gemini-(\d+(?:\.\d+)?)/) || [])[1] || 0);
+      names.sort((a, b) => {
+        const liteA = /lite/.test(a), liteB = /lite/.test(b);
+        if (liteA !== liteB) return liteA ? 1 : -1;      // meilleure qualité d'abord
+        if (/pro/.test(a) !== /pro/.test(b)) return /pro/.test(a) ? 1 : -1; // flash : plus rapide
+        return version(b) - version(a);
+      });
+      try { localStorage.setItem(TTS_MODEL_STORAGE, names[0]); } catch (e) {}
+      return names[0];
+    }
+
+    function pcmToWav(pcmBytes, sampleRate) {
+      const header = new ArrayBuffer(44);
+      const v = new DataView(header);
+      const write = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+      write(0, 'RIFF'); v.setUint32(4, 36 + pcmBytes.length, true); write(8, 'WAVE');
+      write(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, sampleRate, true); v.setUint32(28, sampleRate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+      write(36, 'data'); v.setUint32(40, pcmBytes.length, true);
+      return new Blob([header, pcmBytes], { type: 'audio/wav' });
+    }
+
+    async function generateLineAudio(p, line) {
+      const apiKey = getGeminiKey();
+      let model = await resolveTtsModel(apiKey);
+      const voice = voiceForLine(p, line);
+      const cacheKey = ttsKey(model, voice, p, line);
+      const cached = await ttsCacheGet(cacheKey);
+      if (cached) return cached;
+      if (ttsInflight.has(cacheKey)) return ttsInflight.get(cacheKey);
+      const job = (async () => {
+        const body = {
+          contents: [{ parts: [{ text: ttsPrompt(p, line) }] }],
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } }
+          }
+        };
+        const call = (m) => geminiFetch(`${GEMINI_BASE}/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+        }, 45000);
+        let res;
+        try { res = await call(model); }
+        catch (e) { if (e.kind !== 'model') throw e; model = await resolveTtsModel(apiKey, true); res = await call(model); }
+        const part = (res.candidates?.[0]?.content?.parts || []).find(x => x.inlineData && x.inlineData.data);
+        if (!part) throw new GeminiError("Voix Gemini vide.", 'other');
+        const rate = parseInt((String(part.inlineData.mimeType || '').match(/rate=(\d+)/) || [])[1] || '24000', 10);
+        const bin = atob(part.inlineData.data);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const blob = pcmToWav(bytes, rate);
+        await ttsCachePut(cacheKey, blob);
+        return blob;
+      })();
+      ttsInflight.set(cacheKey, job);
+      try { return await job; } finally { ttsInflight.delete(cacheKey); }
+    }
+
+    function handleTtsError(err) {
+      if (err && err.kind === 'quota') {
+        ttsBlockedUntil = Date.now() + 15 * 60 * 1000;
+        if (!ttsWarned) { ttsWarned = true; showToast("Quota des voix Gemini atteint : voix de l'iPhone pour le moment.", 'warning'); }
+      } else if (err && (err.kind === 'key' || err.kind === 'model')) {
+        ttsBlockedUntil = Date.now() + 60 * 60 * 1000;
+        if (!ttsWarned) { ttsWarned = true; showToast(`Voix Gemini indisponibles (${err.message}) : voix de l'iPhone.`, 'warning'); }
+      }
+    }
+
+    // Prépare toutes les phrases d'un extrait (pendant la préparation), 2 à la fois
+    function prefetchScriptVoices(p) {
+      if (!geminiVoicesEnabled() || !p || !p.lines) return;
+      p.voiceJobs = p.voiceJobs || {};
+      const queue = p.lines.map((l, i) => i);
+      let running = 0;
+      const next = () => {
+        while (running < 2 && queue.length && geminiVoicesEnabled()) {
+          const i = queue.shift();
+          running++;
+          const job = generateLineAudio(p, p.lines[i]);
+          p.voiceJobs[i] = job;
+          job.catch(handleTtsError).finally(() => { running--; next(); updateVoicePrepBadge(p); });
+        }
+      };
+      next();
+    }
+
+    function updateVoicePrepBadge(p) {
+      const el = document.getElementById('voicePrepBadge');
+      if (!el || !p.voiceJobs) return;
+      Promise.all(Object.values(p.voiceJobs).map(j => j.then(() => 1, () => 0))).then(r => {
+        const done = r.reduce((a, b) => a + b, 0);
+        el.textContent = done >= p.lines.length ? '🎙️ Voix naturelles prêtes' : `🎙️ Préparation des voix… ${done}/${p.lines.length}`;
+      });
+    }
+
+    /* ----- Lecture d'une phrase : Gemini si prêt, sinon voix iPhone ----- */
+    let voiceRaf = 0;
+    function stopVoicePlayback() {
+      cancelAnimationFrame(voiceRaf);
+      try { voicePlayer.onended = null; voicePlayer.onerror = null; voicePlayer.pause(); } catch (e) {}
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+    }
+
+    async function playLineVoice(p, line, onDone, onWord = null, isCurrent = null) {
+      stopVoicePlayback();
+      const token = p.listenToken;
+      const current = isCurrent || (() => p.listenToken === token && activeSession && activeSession.payload === p);
+      if (geminiVoicesEnabled()) {
+        try {
+          const idx = p.lines.indexOf(line);
+          const job = (p.voiceJobs && p.voiceJobs[idx]) || generateLineAudio(p, line);
+          // Si la voix n'est pas encore prête au bout de 8 s, on passe à la voix iPhone
+          const blob = await Promise.race([job, new Promise(r => setTimeout(() => r(null), 8000))]);
+          if (!current()) return;
+          if (blob) {
+            const url = URL.createObjectURL(blob);
+            voicePlayer.src = url;
+            voicePlayer.playbackRate = p.speechRate || 1;
+            const done = () => { cancelAnimationFrame(voiceRaf); URL.revokeObjectURL(url); onDone(); };
+            voicePlayer.onended = done;
+            voicePlayer.onerror = done;
+            await voicePlayer.play();
+            if (onWord) {
+              const n = Math.max(1, (String(line.t).match(/\S+/g) || []).length);
+              const step = () => {
+                if (voicePlayer.paused || !voicePlayer.duration) return;
+                onWord(Math.min(n - 1, Math.floor((voicePlayer.currentTime / voicePlayer.duration) * n)));
+                voiceRaf = requestAnimationFrame(step);
+              };
+              voiceRaf = requestAnimationFrame(step);
+            }
+            return;
+          }
+        } catch (err) {
+          handleTtsError(err);
+          if (!current()) return;
+        }
+      }
+      speakWithDeviceVoice(p, line, onDone, onWord);
+    }
+
+    // Meilleure voix installée sur l'appareil : Premium / Améliorée en priorité
+    function voiceQuality(v) {
+      const n = `${v.name} ${v.voiceURI}`.toLowerCase();
+      if (/premium/.test(n)) return 3;
+      if (/enhanced|amélior|ameliore|neural|natural|siri/.test(n)) return 2;
+      if (/compact|eloquence|espeak/.test(n)) return 0;
+      return 1;
+    }
+    function bestDeviceVoices(lang) {
+      if (!window.speechSynthesis) return [];
+      const all = window.speechSynthesis.getVoices();
+      const pref = lang.startsWith('en') ? 'en' : 'fr';
+      const exact = lang.startsWith('en') ? 'en-us' : 'fr-fr';
+      const list = all.filter(v => (v.lang || '').toLowerCase().replace('_', '-').startsWith(pref));
+      const chosenURI = pref === 'fr' ? appState.settings.voiceURI : appState.settings.voiceURIen;
+      return list.sort((a, b) => {
+        if (chosenURI) { if (a.voiceURI === chosenURI) return -1; if (b.voiceURI === chosenURI) return 1; }
+        const q = voiceQuality(b) - voiceQuality(a);
+        if (q) return q;
+        const ea = (a.lang || '').toLowerCase().replace('_', '-') === exact, eb = (b.lang || '').toLowerCase().replace('_', '-') === exact;
+        return ea === eb ? 0 : (ea ? -1 : 1);
+      });
+    }
+
+    function speakWithDeviceVoice(p, line, onDone, onWord) {
+      if (!window.speechSynthesis) { setTimeout(onDone, estimateSpeechMs(line.t, p.speechRate)); return; }
+      const u = new SpeechSynthesisUtterance(line.t);
+      u.lang = p.lang || 'fr-FR';
+      u.rate = p.speechRate || 1.0;
+      const voices = bestDeviceVoices(u.lang);
+      if (voices.length) {
+        const speakers = [...new Set(p.lines.map(l => l.s).filter(Boolean))];
+        const idx = line.s ? Math.max(0, speakers.indexOf(line.s)) : 0;
+        const good = voices.filter(v => voiceQuality(v) >= voiceQuality(voices[0]));
+        u.voice = good[idx % good.length] || voices[0];
+        if (line.s && good.length === 1 && idx % 2 === 1) u.pitch = 0.85;
+      }
+      u.onend = onDone;
+      u.onerror = onDone;
+      if (onWord) {
+        const starts = [];
+        String(line.t).replace(/\S+/g, (w, off) => { starts.push(off); return w; });
+        u.onboundary = (ev) => {
+          if (typeof ev.charIndex !== 'number') return;
+          let wi = 0;
+          while (wi + 1 < starts.length && starts[wi + 1] <= ev.charIndex) wi++;
+          onWord(wi);
+        };
+      }
+      window.speechSynthesis.speak(u);
+    }
+
+    /* ----- Paramètres ----- */
+    function renderVoiceSettings() {
+      const box = document.getElementById('voiceSettingsBox');
+      if (!box) return;
+      const hasKey = !!getGeminiKey();
+      const on = appState.settings.geminiVoices !== false;
+      const mb = (ttsCacheBytes() / (1024 * 1024)).toFixed(1);
+      const frBest = bestDeviceVoices('fr-FR')[0];
+      const enBest = bestDeviceVoices('en-US')[0];
+      const label = v => v ? `${escapeHtml(v.name)}${voiceQuality(v) >= 2 ? ' ✓' : ' (basique)'}` : 'aucune';
+      box.innerHTML = `
+        <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-card border border-borderSubtle ${hasKey ? 'cursor-pointer' : 'opacity-60'}">
+          <span class="text-xs text-zinc-300">✨ <strong class="text-white">Voix naturelles Gemini</strong> — ton adapté à chaque texte, une voix par personnage
+            <span class="block text-[11px] text-zinc-500 mt-0.5">${hasKey ? `Nécessite du réseau la première fois ; ${mb} Mo de voix gardées sur l'appareil.` : 'Ajoute ta clé Gemini ci-dessous pour les activer.'}</span>
+          </span>
+          <input type="checkbox" ${hasKey && on ? 'checked' : ''} ${hasKey ? '' : 'disabled'} onchange="appState.settings.geminiVoices=this.checked; saveState(); renderVoiceSettings();" class="w-4 h-4 accent-indigo-500 shrink-0" />
+        </label>
+        <div class="text-[11px] text-zinc-400 leading-relaxed">
+          Voix de secours de l'iPhone : FR ${label(frBest)} · EN ${label(enBest)}.
+          ${(!frBest || voiceQuality(frBest) < 2 || !enBest || voiceQuality(enBest) < 2) ? `<br>Pour des voix de secours plus naturelles : Réglages de l'iPhone → Accessibilité → Contenu énoncé → Voix, puis télécharge une voix « Premium » ou « Améliorée » en français et en anglais.` : ''}
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="testVoice('fr')" class="px-3 py-2 rounded-xl bg-card hover:bg-cardHover border border-borderSubtle text-xs font-semibold text-zinc-200">Tester 🇫🇷</button>
+          <button onclick="testVoice('en')" class="px-3 py-2 rounded-xl bg-card hover:bg-cardHover border border-borderSubtle text-xs font-semibold text-zinc-200">Tester 🇬🇧</button>
+          ${ttsCacheBytes() ? `<button onclick="clearVoiceCache()" class="px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-300 text-xs font-semibold">Vider les voix gardées</button>` : ''}
+        </div>`;
+    }
+
+    async function testVoice(lang) {
+      unlockVoicePlayer();
+      const en = lang === 'en';
+      const p = {
+        lang: en ? 'en-US' : 'fr-FR', type: 'Monologue', speechRate: 1, listenToken: 1, topicKey: 'test',
+        lines: [{ t: en ? "Hi! I'm your speaking coach. Let's train together, one sentence at a time." : "Salut ! Je suis ton coach d'oral. On s'entraîne ensemble, une phrase après l'autre.", f: 'Ton chaleureux et souriant.' }]
+      };
+      if (geminiVoicesEnabled()) showToast('Génération de la voix…', 'info');
+      await playLineVoice(p, p.lines[0], () => {}, null, () => true);
     }
 
     /* =========================================================================
@@ -6124,6 +6515,7 @@ Règles :
 
     function renderSettingsView() {
       renderGeminiSettings();
+      renderVoiceSettings();
       const prepOptions = [0, 5, 10, 30, 60];
       const speakOptions = [30, 60, 90, 120, 180];
 
@@ -6180,20 +6572,7 @@ Règles :
       saveState();
     }
 
-    function testFrenchVoice() {
-      if (!window.speechSynthesis) return;
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance("Bonjour, bienvenue dans votre salle d'entraînement Anitché.");
-      u.lang = 'fr-FR';
-      const voices = getFrenchVoices();
-      if (appState.settings.voiceURI) {
-        const chosen = voices.find(v => v.voiceURI === appState.settings.voiceURI);
-        if (chosen) u.voice = chosen;
-      } else if (voices.length) {
-        u.voice = voices[0];
-      }
-      window.speechSynthesis.speak(u);
-    }
+    function testFrenchVoice() { testVoice('fr'); }
 
     function exportDataJSON() {
       const dataStr = JSON.stringify(appState, null, 2);
@@ -6222,7 +6601,7 @@ Règles :
             customTopics: Array.isArray(parsed.customTopics) ? parsed.customTopics : [],
             completedTrailSteps: Array.isArray(parsed.completedTrailSteps) ? parsed.completedTrailSteps : [],
             history: Array.isArray(parsed.history) ? parsed.history : [],
-            activeVersionId: parsed.activeVersionId || 'ver-v1-6',
+            activeVersionId: parsed.activeVersionId || 'ver-v1-7',
             topicSeen: parsed.topicSeen && typeof parsed.topicSeen === 'object' ? parsed.topicSeen : {},
             versions: Array.isArray(parsed.versions) && parsed.versions.length ? parsed.versions : buildBuiltinVersions()
           };
@@ -6256,13 +6635,13 @@ Règles :
 
       appState = JSON.parse(JSON.stringify(defaultState));
       appState.versions = buildBuiltinVersions();
-      appState.activeVersionId = 'ver-v1-6';
+      appState.activeVersionId = 'ver-v1-7';
       saveState();
       resetConfirmArmed = false;
       btn.textContent = "Réinitialiser";
       renderSettingsView();
       updateSidebarGoal();
-      showToast("Application réinitialisée sur v1.6.", "info");
+      showToast("Application réinitialisée sur v1.7.", "info");
     }
 
     /* =========================================================================

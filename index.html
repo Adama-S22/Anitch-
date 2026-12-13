@@ -4220,7 +4220,7 @@
         } else {
           // L'appli joue l'autre personnage
           p.linePhase = 'theirs';
-          p.listenDeadline = Date.now() + estimateSpeechMs(line.t, p.speechRate) * 2 + 3000 + (geminiVoicesEnabled() ? 9000 : 0);
+          p.listenDeadline = Date.now() + estimateSpeechMs(line.t, p.speechRate) * 2 + 3000 + (geminiVoicesEnabled() ? 13000 : 0);
           renderActiveSessionUI();
           speakShadowLine(line, () => {
             if (activeSession && activeSession.payload === p && p.listenToken === token && !activeSession.paused) {
@@ -4235,7 +4235,7 @@
       if (scrollMode === 'simultane' && window.speechSynthesis) {
         // Simultané : la voix lit sans pause, les mots s'allument, on enchaîne la phrase suivante
         p.linePhase = 'simul';
-        p.listenDeadline = Date.now() + estimateSpeechMs(line.t, p.speechRate) * 2 + 3000 + (geminiVoicesEnabled() ? 9000 : 0);
+        p.listenDeadline = Date.now() + estimateSpeechMs(line.t, p.speechRate) * 2 + 3000 + (geminiVoicesEnabled() ? 13000 : 0);
         renderActiveSessionUI();
         const starts = [];
         String(line.t).replace(/\S+/g, (w, off) => { starts.push(off); return w; });
@@ -4268,7 +4268,7 @@
       }
       if (configState.shadowModelVoice !== false && window.speechSynthesis) {
         p.linePhase = 'listen';
-        p.listenDeadline = Date.now() + estimateSpeechMs(line.t, p.speechRate) * 2 + 2500 + (geminiVoicesEnabled() ? 9000 : 0); // filet de sécurité
+        p.listenDeadline = Date.now() + estimateSpeechMs(line.t, p.speechRate) * 2 + 2500 + (geminiVoicesEnabled() ? 13000 : 0); // filet de sécurité
         renderActiveSessionUI();
         speakShadowLine(line, () => {
           if (activeSession && activeSession.payload === p && p.listenToken === token && p.linePhase === 'listen' && !activeSession.paused) {
@@ -4772,7 +4772,7 @@
       if (!res.ok) {
         let detail = '';
         try { detail = (await res.json())?.error?.message || ''; } catch (e) {}
-        if (res.status === 429) throw new GeminiError("Limite gratuite de Gemini atteinte pour le moment. Réessaie plus tard depuis l'historique.", 'quota');
+        if (res.status === 429) { const e = new GeminiError("Limite gratuite de Gemini atteinte pour le moment. Réessaie plus tard depuis l'historique.", 'quota'); e.detail = detail; throw e; }
         if (res.status === 400 && /api key/i.test(detail)) throw new GeminiError("Clé Gemini invalide. Vérifie-la dans Paramètres.", 'key');
         if (res.status === 401 || res.status === 403) throw new GeminiError("Clé Gemini refusée. Vérifie-la dans Paramètres.", 'key');
         if (res.status === 404) throw new GeminiError("Modèle Gemini introuvable.", 'model');
@@ -5368,30 +5368,154 @@ Règles :
 
     function handleTtsError(err) {
       if (err && err.kind === 'quota') {
-        ttsBlockedUntil = Date.now() + 15 * 60 * 1000;
-        if (!ttsWarned) { ttsWarned = true; showToast("Quota des voix Gemini atteint : voix de l'iPhone pour le moment.", 'warning'); }
+        const daily = /per.?day|perday|daily|RPD|requests_per_day/i.test(err.detail || '') || ttsUsageToday() >= 9;
+        ttsBlockedUntil = daily ? nextQuotaReset() : Date.now() + 2 * 60 * 1000;
+        if (!ttsWarned) {
+          ttsWarned = true;
+          showToast(daily
+            ? "Quota du jour des voix Gemini atteint : voix de l'iPhone jusqu'à demain 8 h (heure d'Accra)."
+            : "Trop de voix demandées d'un coup : voix de l'iPhone pendant 2 minutes.", 'warning');
+        }
       } else if (err && (err.kind === 'key' || err.kind === 'model')) {
         ttsBlockedUntil = Date.now() + 60 * 60 * 1000;
         if (!ttsWarned) { ttsWarned = true; showToast(`Voix Gemini indisponibles (${err.message}) : voix de l'iPhone.`, 'warning'); }
       }
     }
 
-    // Prépare toutes les phrases d'un extrait (pendant la préparation), 2 à la fois
+    /* ----- v1.8.2 : UNE requête par extrait ----------------------------------------
+       Gemini lit tout l'extrait d'un coup (2 voix pour les dialogues), puis l'appli
+       découpe l'audio phrase par phrase en repérant les silences. Les requêtes sont
+       espacées (limite gratuite : ~3 par minute, ~10 par jour). */
+    const TTS_MIN_GAP_MS = 21000;
+    const TTS_USAGE_STORAGE = 'anitche_tts_usage';
+    let ttsNextSlot = 0;
+
+    // Jour de quota = jour en heure du Pacifique (remise à zéro vers 8 h à Accra)
+    function quotaDayKey() { return new Date(Date.now() - 8 * 3600 * 1000).toISOString().slice(0, 10); }
+    function ttsUsageToday() {
+      try { const u = JSON.parse(localStorage.getItem(TTS_USAGE_STORAGE) || '{}'); return u.day === quotaDayKey() ? (u.n || 0) : 0; } catch (e) { return 0; }
+    }
+    function countTtsRequest() {
+      try { localStorage.setItem(TTS_USAGE_STORAGE, JSON.stringify({ day: quotaDayKey(), n: ttsUsageToday() + 1 })); } catch (e) {}
+    }
+    function nextQuotaReset() {
+      const d = new Date(); d.setUTCHours(8, 0, 0, 0);
+      if (d.getTime() <= Date.now()) d.setUTCDate(d.getUTCDate() + 1);
+      return d.getTime();
+    }
+    async function ttsThrottle() {
+      const wait = ttsNextSlot - Date.now();
+      ttsNextSlot = Math.max(Date.now(), ttsNextSlot) + TTS_MIN_GAP_MS;
+      if (wait > 0) await new Promise(r => setTimeout(r, wait));
+    }
+
+    function scriptSpeakers(p) { return [...new Set(p.lines.map(l => l.s).filter(Boolean))]; }
+    function lineCacheKey(model, p, line) { return ['v3', model, voiceForLine(p, line), p.lang, line.s || '', line.t].join('|'); }
+
+    // Découpe un PCM 16 bits en N morceaux, aux silences les plus proches des frontières attendues
+    function splitPcmByLines(bytes, rate, lines) {
+      const samples = new Int16Array(bytes.buffer, bytes.byteOffset, Math.floor(bytes.length / 2));
+      const frame = Math.round(rate * 0.02);
+      const nFrames = Math.floor(samples.length / frame);
+      const energy = new Float32Array(nFrames);
+      let maxE = 0;
+      for (let f = 0; f < nFrames; f++) {
+        let sum = 0;
+        for (let i = f * frame; i < (f + 1) * frame; i++) sum += Math.abs(samples[i]);
+        energy[f] = sum / frame; if (energy[f] > maxE) maxE = energy[f];
+      }
+      const thr = Math.max(150, maxE * 0.04);
+      const silences = [];
+      let start = -1;
+      for (let f = 0; f <= nFrames; f++) {
+        const quiet = f < nFrames && energy[f] < thr;
+        if (quiet && start < 0) start = f;
+        if (!quiet && start >= 0) { if (f - start >= 9) silences.push({ a: start, b: f, mid: (start + f) / 2, len: f - start }); start = -1; }
+      }
+      // On ignore les silences au tout début et à la toute fin
+      const inner = silences.filter(s => s.a > 2 && s.b < nFrames - 2);
+      const chars = lines.map(l => Math.max(1, String(l.t).length));
+      const total = chars.reduce((a, b) => a + b, 0);
+      // Zone parlée réelle (sans les silences de début et de fin)
+      let first = 0; while (first < nFrames && energy[first] < thr) first++;
+      let last = nFrames - 1; while (last > first && energy[last] < thr) last--;
+      const span = Math.max(1, last - first);
+      const cuts = [];
+      let acc = 0, prev = first;
+      for (let k = 0; k < lines.length - 1; k++) {
+        acc += chars[k];
+        const expected = first + span * (acc / total);
+        let best = null, bestScore = Infinity;
+        inner.forEach(s => {
+          if (s.mid <= prev + 10) return;
+          const score = Math.abs(s.mid - expected) - s.len * 3; // les longues pauses comptent davantage
+          if (score < bestScore) { bestScore = score; best = s; }
+        });
+        const cut = best && Math.abs(best.mid - expected) < span * 0.35 ? Math.round(best.mid) : Math.round(expected);
+        cuts.push(cut); prev = cut;
+      }
+      const bounds = [0, ...cuts, nFrames];
+      return lines.map((_, i) => {
+        const a = bounds[i] * frame * 2, b = Math.min(bytes.length, bounds[i + 1] * frame * 2);
+        return bytes.slice(a, b);
+      });
+    }
+
+    const scriptJobs = new Map(); // id d'extrait -> promesse
+
+    async function generateScriptAudio(p) {
+      const apiKey = getGeminiKey();
+      let model = await resolveTtsModel(apiKey);
+      // Déjà tout en cache ? Aucune requête.
+      const cached = await Promise.all(p.lines.map(l => ttsCacheGet(lineCacheKey(model, p, l))));
+      if (cached.every(Boolean)) return cached;
+      const speakers = scriptSpeakers(p);
+      const multi = speakers.length === 2;
+      const alias = Object.fromEntries(speakers.map((s, i) => [s, `Speaker${i + 1}`]));
+      const transcript = p.lines.map(l => (multi ? `${alias[l.s] || 'Speaker1'}: ${l.t}` : l.t)).join('\n');
+      const languageCode = String(p.lang || 'fr-FR').startsWith('en') ? 'en-US' : 'fr-FR';
+      const speechConfig = multi
+        ? { languageCode, multiSpeakerVoiceConfig: { speakerVoiceConfigs: speakers.map(s => ({
+            speaker: alias[s], voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceForLine(p, p.lines.find(l => l.s === s)) } }
+          })) } }
+        : { languageCode, voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceForLine(p, p.lines[0]) } } };
+      const body = { contents: [{ parts: [{ text: transcript }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig } };
+      const call = async (m) => {
+        await ttsThrottle();
+        countTtsRequest();
+        return geminiFetch(`${GEMINI_BASE}/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+        }, 90000);
+      };
+      let res;
+      try { res = await call(model); }
+      catch (e) { if (e.kind !== 'model') throw e; model = await resolveTtsModel(apiKey, true); res = await call(model); }
+      const part = (res.candidates?.[0]?.content?.parts || []).find(x => x.inlineData && x.inlineData.data);
+      if (!part) throw new GeminiError("Voix Gemini vide.", 'other');
+      const rate = parseInt((String(part.inlineData.mimeType || '').match(/rate=(\d+)/) || [])[1] || '24000', 10);
+      const bin = atob(part.inlineData.data);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const pieces = p.lines.length > 1 ? splitPcmByLines(bytes, rate, p.lines) : [bytes];
+      const blobs = pieces.map(pc => pcmToWav(pc, rate));
+      await Promise.all(p.lines.map((l, i) => ttsCachePut(lineCacheKey(model, p, l), blobs[i])));
+      return blobs;
+    }
+
+    // Prépare tout l'extrait en une seule requête ; chaque phrase reçoit sa part
     function prefetchScriptVoices(p) {
       if (!geminiVoicesEnabled() || !p || !p.lines) return;
-      p.voiceJobs = p.voiceJobs || {};
-      const queue = p.lines.map((l, i) => i).filter(i => !(configState.shadowMode === 'roleplay' && p.myRole && p.lines[i].s === p.myRole));
-      let running = 0;
-      const next = () => {
-        while (running < 2 && queue.length && geminiVoicesEnabled()) {
-          const i = queue.shift();
-          running++;
-          const job = generateLineAudio(p, p.lines[i]);
-          p.voiceJobs[i] = job;
-          job.catch(handleTtsError).finally(() => { running--; next(); updateVoicePrepBadge(p); });
-        }
-      };
-      next();
+      if (scriptSpeakers(p).length > 2) return; // rare : plus de 2 personnages → voix iPhone
+      const id = p.topicKey || p.title;
+      let job = scriptJobs.get(id);
+      if (!job) {
+        job = generateScriptAudio(p);
+        scriptJobs.set(id, job);
+        job.catch(err => { scriptJobs.delete(id); handleTtsError(err); });
+      }
+      p.voiceJobs = {};
+      p.lines.forEach((l, i) => { p.voiceJobs[i] = job.then(blobs => blobs[i]); });
+      updateVoicePrepBadge(p);
     }
 
     function updateVoicePrepBadge(p) {
@@ -5418,9 +5542,11 @@ Règles :
       if (geminiVoicesEnabled()) {
         try {
           const idx = p.lines.indexOf(line);
-          const job = (p.voiceJobs && p.voiceJobs[idx]) || generateLineAudio(p, line);
-          // Si la voix n'est pas encore prête au bout de 8 s, on passe à la voix iPhone
-          const blob = await Promise.race([job, new Promise(r => setTimeout(() => r(null), 8000))]);
+          if (!p.voiceJobs) prefetchScriptVoices(p);
+          const job = p.voiceJobs && p.voiceJobs[idx];
+          if (!job) throw new GeminiError('pas de voix Gemini pour cet extrait', 'skip');
+          // Si la voix n'est pas encore prête au bout de 12 s, on passe à la voix iPhone
+          const blob = await Promise.race([job, new Promise(r => setTimeout(() => r(null), 12000))]);
           if (!current()) return;
           if (blob) {
             const url = URL.createObjectURL(blob);
@@ -5514,7 +5640,7 @@ Règles :
       box.innerHTML = `
         <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-card border border-borderSubtle ${hasKey ? 'cursor-pointer' : 'opacity-60'}">
           <span class="text-xs text-zinc-300">✨ <strong class="text-white">Voix naturelles Gemini</strong> — ton adapté à chaque texte, une voix par personnage
-            <span class="block text-[11px] text-zinc-500 mt-0.5">${hasKey ? `Nécessite du réseau la première fois ; ${mb} Mo de voix gardées sur l'appareil.` : 'Ajoute ta clé Gemini ci-dessous pour les activer.'}</span>
+            <span class="block text-[11px] text-zinc-500 mt-0.5">${hasKey ? `1 requête par extrait · aujourd'hui : ${ttsUsageToday()} utilisée(s) (gratuit : environ 10 par jour, remise à zéro vers 8 h) · ${mb} Mo de voix gardées.${Date.now() < ttsBlockedUntil ? ' <span class="text-amber-300">En pause : voix iPhone pour le moment.</span>' : ''}` : 'Ajoute ta clé Gemini ci-dessous pour les activer.'}</span>
           </span>
           <input type="checkbox" ${hasKey && on ? 'checked' : ''} ${hasKey ? '' : 'disabled'} onchange="appState.settings.geminiVoices=this.checked; saveState(); renderVoiceSettings();" class="w-4 h-4 accent-indigo-500 shrink-0" />
         </label>

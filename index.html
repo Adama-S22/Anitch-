@@ -7,10 +7,23 @@
   <meta name="description" content="Entraîneur d'expression orale : Shadowing, Débat, Interview, Zero Filler." />
   <!-- Application installable (écran d'accueil iPhone / Android) -->
   <link rel="manifest" href="manifest.webmanifest" />
-  <meta name="theme-color" content="#09090b" />
+  <meta name="theme-color" content="#f3f0fb" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <script>
+    /* Thème choisi (Réglages) appliqué avant l'affichage : Pastel doux par défaut */
+    (function () {
+      var THEMES = {"studio": "#0b0b12", "metro": "#0d1b2a", "vinyle": "#0a0a0a", "pastel": "#f3f0fb"};
+      var t = 'pastel';
+      try { t = localStorage.getItem('anitche_theme') || 'pastel'; } catch (e) {}
+      if (!THEMES[t]) t = 'pastel';
+      document.documentElement.setAttribute('data-theme', t);
+      var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', THEMES[t]);
+      var sb = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+      if (sb && t === 'pastel') sb.setAttribute('content', 'default');
+    })();
+  </script>
   <meta name="apple-mobile-web-app-title" content="Anitché" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
@@ -20,8 +33,8 @@
     /* Styles complémentaires pour le lecteur circulaire, les barres de défilement et micro-interactions */
     * { box-sizing: border-box; }
     body {
-      background-color: #09090b;
-      color: #f4f4f5;
+      background-color: rgb(var(--c-obsidian));
+      color: rgb(var(--c-zinc-100));
       font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
       overflow-x: hidden;
       -webkit-tap-highlight-color: transparent;
@@ -36,22 +49,22 @@
       #sidebar { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
       #toastContainer { bottom: calc(5.5rem + env(safe-area-inset-bottom)) !important; left: 1rem; right: 1rem !important; }
     }
-    .tab-active { color: #a5b4fc; }
+    .tab-active { color: rgb(var(--c-indigo-300)); }
     .tab-active .tab-dot { opacity: 1; }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: #09090b; }
-    ::-webkit-scrollbar-thumb { background: #272732; border-radius: 9999px; }
-    ::-webkit-scrollbar-thumb:hover { background: #3f3f50; }
+    ::-webkit-scrollbar-track { background: rgb(var(--c-obsidian)); }
+    ::-webkit-scrollbar-thumb { background: rgb(var(--c-borderSubtle)); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgb(var(--c-zinc-700)); }
 
     .glass-panel {
-      background: linear-gradient(145deg, rgba(24, 24, 31, 0.92), rgba(18, 18, 22, 0.96));
-      border: 1px solid rgba(255, 255, 255, 0.07);
-      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.6);
+      background: linear-gradient(145deg, rgb(var(--c-card) / 0.94), rgb(var(--c-surface) / 0.97));
+      border: 1px solid rgb(var(--c-borderSubtle));
+      box-shadow: var(--panel-shadow, 0 10px 30px -10px rgba(0, 0, 0, 0.6));
     }
     .hero-gradient {
-      background: radial-gradient(circle at 85% 15%, rgba(99, 102, 241, 0.22), transparent 50%),
-                  radial-gradient(circle at 15% 85%, rgba(139, 92, 246, 0.16), transparent 50%),
-                  #14141b;
+      background: radial-gradient(circle at 85% 15%, rgb(var(--c-indigo-500) / 0.22), transparent 50%),
+                  radial-gradient(circle at 15% 85%, rgb(var(--c-violet-500) / 0.16), transparent 50%),
+                  rgb(var(--c-card));
     }
     .ring-progress {
       transition: stroke-dashoffset 0.35s linear, stroke 0.3s ease;
@@ -65,13 +78,20 @@
     .rec-dot { animation: pulse-rec 1.2s infinite ease-in-out; }
     @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
     .animate-fadeIn { animation: fadeIn 0.3s ease-out; }
-    mark.filler-hit { background: rgba(244, 63, 94, 0.25); color: #fecdd3; border-radius: 4px; padding: 0 3px; }
-    kbd { font-family: ui-monospace, monospace; font-size: 10px; padding: 1px 5px; border-radius: 5px; border: 1px solid #3f3f50; background: #18181f; color: #d4d4d8; }
+    mark.filler-hit { background: rgb(var(--c-rose-500) / 0.25); color: rgb(var(--c-rose-200)); border-radius: 4px; padding: 0 3px; }
+    kbd { font-family: ui-monospace, monospace; font-size: 10px; padding: 1px 5px; border-radius: 5px; border: 1px solid rgb(var(--c-borderSubtle)); background: rgb(var(--c-card)); color: rgb(var(--c-zinc-300)); }
     .nav-active {
-      background: linear-gradient(90deg, rgba(99, 102, 241, 0.18), rgba(139, 92, 246, 0.06));
-      border-left: 3px solid #6366f1;
-      color: #ffffff;
+      background: linear-gradient(90deg, rgb(var(--c-indigo-500) / 0.18), rgb(var(--c-violet-500) / 0.06));
+      border-left: 3px solid rgb(var(--c-indigo-500));
+      color: rgb(var(--c-white));
     }
+    /* Texte lisible sur les boutons colorés, quel que soit le thème */
+    :is(.bg-indigo-400, .bg-indigo-500, .bg-indigo-600, .bg-violet-500, .bg-violet-600, [class*="from-indigo-"]).text-white { color: var(--on-accent); }
+    :is(.bg-emerald-500, .bg-emerald-600, .bg-rose-500, .bg-rose-600, .bg-amber-500, .bg-amber-600, .bg-sky-500).text-white { color: #fff; }
+    html[data-theme="pastel"] { --panel-shadow: 0 8px 24px -12px rgba(76, 60, 140, 0.25); }
+    html[data-theme="vinyle"] :is(h1, h2, h3, h4) { text-transform: uppercase; letter-spacing: 0.04em; }
+    html[data-theme="vinyle"] :is(.rounded-xl, .rounded-2xl, .rounded-3xl) { border-radius: 6px; }
+    html[data-theme="pastel"] :is(.rounded-2xl, .rounded-3xl) { border-radius: 1.4rem; }
   </style>
 </head>
 <body class="min-h-screen flex flex-col lg:flex-row antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
@@ -190,83 +210,27 @@
     <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
     <!-- ==================== VUE 1 : ACCUEIL (HOME) ==================== -->
-    <section id="view-home" class="view-section space-y-6">
-      <!-- Bannière principale -->
-      <div class="hero-gradient rounded-3xl p-6 sm:p-8 border border-borderSubtle relative overflow-hidden">
-        <div class="max-w-2xl space-y-3">
-          <div class="flex flex-wrap items-center gap-2">
-            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-semibold">
-              <span>⚡ SALLE D'ENTRAÎNEMENT VOCAL</span>
-            </div>
-            <button onclick="switchView('versions')" id="homeActiveVersionPill" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold hover:bg-emerald-500/25 transition">
-              <span>🗂️ Version active : v1.8</span>
-            </button>
-          </div>
-          <h2 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-            Qu'allons-nous entraîner aujourd'hui ?
-          </h2>
-          <p class="text-sm sm:text-base text-zinc-300 leading-relaxed">
-            Travaillez votre diction, défendez vos idées sous pression, répondez aux questions pièges et éliminez vos tics de langage.
-          </p>
-          <div class="pt-3 flex flex-wrap gap-3">
-            <button onclick="startSurpriseSession()" class="px-5 py-3 rounded-2xl bg-gradient-to-r from-indigo-500 via-violet-500 to-purple-600 hover:from-indigo-400 hover:to-violet-500 text-white font-semibold text-sm shadow-lg shadow-indigo-500/25 flex items-center gap-2 transition transform active:scale-[0.98]">
-              <span>🎲</span>
-              <span>SURPRISE ME — Défi aléatoire</span>
-            </button>
-            <button onclick="switchView('train')" class="px-5 py-3 rounded-2xl bg-card hover:bg-cardHover border border-borderSubtle text-zinc-200 font-semibold text-sm transition">
-              Choisir un exercice libre →
-            </button>
-            <div class="lang-switch-slot self-center"></div>
-          </div>
+    <section id="view-home" class="view-section space-y-5">
+      <!-- Accueil allégé : relancer sa séance habituelle en un geste -->
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h2 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">Prêt à parler ?</h2>
+          <p class="text-sm text-zinc-400 mt-1">Une séance, une séquence. On y va.</p>
         </div>
+        <div id="homeStreak" class="shrink-0 px-3 py-1.5 rounded-full bg-emerald-500/15 text-emerald-300 text-xs font-bold">🔥 0 j</div>
       </div>
 
-      <!-- Statistiques rapides -->
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="glass-panel rounded-2xl p-4 sm:p-5">
-          <div class="flex items-center justify-between text-zinc-400 text-xs font-medium">
-            <span>Sessions complétées</span>
-            <span class="text-indigo-400 text-base">🎯</span>
-          </div>
-          <div id="statSessions" class="text-2xl sm:text-3xl font-extrabold text-white mt-2">0</div>
-          <p class="text-xs text-zinc-500 mt-1">Entraînements enregistrés</p>
-        </div>
+      <button onclick="relaunchLastSession()" class="w-full glass-panel rounded-3xl px-6 py-9 flex flex-col items-center gap-3 transition active:scale-[0.98]">
+        <span class="w-24 h-24 rounded-full bg-indigo-500 text-white flex items-center justify-center shadow-lg shadow-indigo-500/30">
+          <svg viewBox="0 0 24 24" class="w-11 h-11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>
+        </span>
+        <span id="homeRelaunchTitle" class="text-lg font-extrabold text-white">Relancer</span>
+        <span id="homeLastLabel" class="text-sm text-zinc-400">Shadowing · 1 min · FR</span>
+      </button>
 
-        <div class="glass-panel rounded-2xl p-4 sm:p-5">
-          <div class="flex items-center justify-between text-zinc-400 text-xs font-medium">
-            <span>Temps parlé cumulé</span>
-            <span class="text-emerald-400 text-base">⏱️</span>
-          </div>
-          <div id="statMinutes" class="text-2xl sm:text-3xl font-extrabold text-white mt-2">0 min</div>
-          <p class="text-xs text-zinc-500 mt-1">Pratique orale active</p>
-        </div>
-
-        <div class="glass-panel rounded-2xl p-4 sm:p-5">
-          <div class="flex items-center justify-between text-zinc-400 text-xs font-medium">
-            <span>Série en cours</span>
-            <span class="text-amber-400 text-base">🔥</span>
-          </div>
-          <div id="statStreak" class="text-2xl sm:text-3xl font-extrabold text-white mt-2">0 jour</div>
-          <p class="text-xs text-zinc-500 mt-1">Régularité quotidienne</p>
-        </div>
-
-        <div class="glass-panel rounded-2xl p-4 sm:p-5">
-          <div class="flex items-center justify-between text-zinc-400 text-xs font-medium">
-            <span>Sessions Zero Filler</span>
-            <span class="text-violet-400 text-base">🛡️</span>
-          </div>
-          <div id="statZeroFiller" class="text-2xl sm:text-3xl font-extrabold text-white mt-2">0</div>
-          <p class="text-xs text-zinc-500 mt-1">Chasse aux tics de langage</p>
-        </div>
-      </div>
-
-      <!-- Accès rapide aux 4 modes prioritaires -->
-      <div>
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="text-lg font-bold text-white">Les 4 modes d'entraînement</h3>
-          <span class="text-xs text-zinc-400">Cliquez pour configurer une session</span>
-        </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="homeModesGrid"></div>
+      <div class="grid grid-cols-2 gap-3">
+        <button onclick="switchView('train')" class="px-4 py-3.5 rounded-2xl bg-card hover:bg-cardHover border border-borderSubtle text-zinc-200 font-semibold text-sm transition">Autre séance</button>
+        <button onclick="startSurpriseSession()" class="px-4 py-3.5 rounded-2xl bg-card hover:bg-cardHover border border-borderSubtle text-zinc-200 font-semibold text-sm transition">🎲 Surprise</button>
       </div>
     </section>
 
@@ -318,7 +282,7 @@
         <!-- Compteur circulaire -->
         <div id="timerWrap" class="relative w-28 h-28 sm:w-40 sm:h-40 flex items-center justify-center">
           <svg class="w-full h-full" viewBox="0 0 120 120">
-            <circle cx="60" cy="60" r="52" stroke="#272732" stroke-width="8" fill="none" />
+            <circle cx="60" cy="60" r="52" style="stroke: rgb(var(--c-borderSubtle))" stroke-width="8" fill="none" />
             <circle id="timerRing" class="ring-progress" cx="60" cy="60" r="52" stroke="#f59e0b" stroke-width="8" stroke-linecap="round" fill="none" stroke-dasharray="326.72" stroke-dashoffset="0" />
           </svg>
           <div class="absolute inset-0 flex flex-col items-center justify-center">
@@ -554,6 +518,45 @@
         <div class="flex flex-wrap gap-2" id="progressFilterBar"></div>
       </div>
 
+      <!-- Statistiques rapides -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="glass-panel rounded-2xl p-4 sm:p-5">
+          <div class="flex items-center justify-between text-zinc-400 text-xs font-medium">
+            <span>Sessions complétées</span>
+            <span class="text-indigo-400 text-base">🎯</span>
+          </div>
+          <div id="statSessions" class="text-2xl sm:text-3xl font-extrabold text-white mt-2">0</div>
+          <p class="text-xs text-zinc-500 mt-1">Entraînements enregistrés</p>
+        </div>
+
+        <div class="glass-panel rounded-2xl p-4 sm:p-5">
+          <div class="flex items-center justify-between text-zinc-400 text-xs font-medium">
+            <span>Temps parlé cumulé</span>
+            <span class="text-emerald-400 text-base">⏱️</span>
+          </div>
+          <div id="statMinutes" class="text-2xl sm:text-3xl font-extrabold text-white mt-2">0 min</div>
+          <p class="text-xs text-zinc-500 mt-1">Pratique orale active</p>
+        </div>
+
+        <div class="glass-panel rounded-2xl p-4 sm:p-5">
+          <div class="flex items-center justify-between text-zinc-400 text-xs font-medium">
+            <span>Série en cours</span>
+            <span class="text-amber-400 text-base">🔥</span>
+          </div>
+          <div id="statStreak" class="text-2xl sm:text-3xl font-extrabold text-white mt-2">0 jour</div>
+          <p class="text-xs text-zinc-500 mt-1">Régularité quotidienne</p>
+        </div>
+
+        <div class="glass-panel rounded-2xl p-4 sm:p-5">
+          <div class="flex items-center justify-between text-zinc-400 text-xs font-medium">
+            <span>Sessions Zero Filler</span>
+            <span class="text-violet-400 text-base">🛡️</span>
+          </div>
+          <div id="statZeroFiller" class="text-2xl sm:text-3xl font-extrabold text-white mt-2">0</div>
+          <p class="text-xs text-zinc-500 mt-1">Chasse aux tics de langage</p>
+        </div>
+      </div>
+
       <div id="progressStats" class="space-y-4"></div>
 
       <div id="historyList" class="space-y-3"></div>
@@ -714,6 +717,12 @@
       <div>
         <h2 class="text-2xl font-extrabold text-white">Paramètres</h2>
         <p class="text-sm text-zinc-400">Configurez vos chronomètres par défaut, la voix française et vos sauvegardes.</p>
+      </div>
+
+      <!-- Thème de l'appli -->
+      <div class="glass-panel rounded-3xl p-6 space-y-4">
+        <h3 class="text-lg font-bold text-white">🎨 Thème</h3>
+        <div id="themePicker" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -2520,7 +2529,7 @@
       customTopics: [], // { id, mode, difficulty, text, hint, category }
       completedTrailSteps: [],
       history: [], // { id, date, mode, topic, difficulty, durationSec, ratings, notes, extraInfo }
-      activeVersionId: 'ver-v1-8',
+      activeVersionId: 'ver-v1-11',
       versions: [],
       topicSeen: {}
     };
@@ -2780,6 +2789,22 @@
       };
     }
 
+    const V111_CHANGELOG = [
+      '4 thèmes au choix dans Réglages : Pastel doux (par défaut), Studio de nuit, Métro de nuit, Vinyle',
+      'Accueil allégé : un gros bouton « Relancer » reprend ta dernière séance (mode, durée, langue) en un geste',
+      '« Autre séance » et « Surprise » sous le bouton ; les statistiques passent dans Progression'
+    ];
+
+    function buildBuiltinV111Version(snapshot) {
+      return {
+        id: 'ver-v1-11', tag: 'v1.11', name: 'Thèmes & accueil allégé', status: 'active', locked: true,
+        createdAt: '2026-12-13T23:30:00.000Z', changelog: [...V111_CHANGELOG],
+        modules: ['Shadowing', 'Débat', 'Interview', 'Zero Filler', 'Parcours', 'Progression', 'FR / EN', 'Coach IA', 'Voix Gemini', 'Jeu de rôle', 'Voix open source', 'Séquences longues', 'Thèmes'],
+        snapshot: snapshot || JSON.parse(JSON.stringify(buildBaselineV1Version().snapshot)),
+        htmlArchive: null
+      };
+    }
+
     function buildBuiltinVersions() {
       const v10 = buildBaselineV1Version();
       v10.status = 'archived';
@@ -2801,7 +2826,9 @@
       v18.status = 'archived';
       const v19 = buildBuiltinV19Version();
       v19.status = 'archived';
-      return [buildBuiltinV110Version(), v19, v18, v17, v16, v15, v14, v13, v12, v11, v10];
+      const v110 = buildBuiltinV110Version();
+      v110.status = 'archived';
+      return [buildBuiltinV111Version(), v110, v19, v18, v17, v16, v15, v14, v13, v12, v11, v10];
     }
 
     let appState = loadState();
@@ -2864,7 +2891,7 @@
         if (!raw) {
           const fresh = JSON.parse(JSON.stringify(defaultState));
           fresh.versions = buildBuiltinVersions();
-          fresh.activeVersionId = 'ver-v1-8';
+          fresh.activeVersionId = 'ver-v1-11';
           return fresh;
         }
         const parsed = JSON.parse(raw);
@@ -2887,7 +2914,8 @@
         const needsV18 = !versions.some(v => v.id === 'ver-v1-8');
         const needsV19 = !versions.some(v => v.id === 'ver-v1-9');
         const needsV110 = !versions.some(v => v.id === 'ver-v1-10');
-        if (needsV11 || needsV12 || needsV13 || needsV14 || needsV15 || needsV16 || needsV17 || needsV18 || needsV19 || needsV110) {
+        const needsV111 = !versions.some(v => v.id === 'ver-v1-11');
+        if (needsV11 || needsV12 || needsV13 || needsV14 || needsV15 || needsV16 || needsV17 || needsV18 || needsV19 || needsV110 || needsV111) {
           const migrationSnapshot = {
             settings: { ...defaultState.settings, ...(parsed.settings || {}) },
             fillerWords: Array.isArray(parsed.fillerWords) ? [...parsed.fillerWords] : [...DEFAULT_FILLERS],
@@ -2943,8 +2971,13 @@
             v19.status = 'archived';
             versions.unshift(v19);
           }
-          if (needsV110) versions.unshift(buildBuiltinV110Version(migrationSnapshot));
-          activeId = 'ver-v1-10';
+          if (needsV110) {
+            const v110 = buildBuiltinV110Version(JSON.parse(JSON.stringify(migrationSnapshot)));
+            v110.status = 'archived';
+            versions.unshift(v110);
+          }
+          if (needsV111) versions.unshift(buildBuiltinV111Version(migrationSnapshot));
+          activeId = 'ver-v1-11';
         }
 
         return {
@@ -3110,31 +3143,84 @@
       document.getElementById('sidebarGoalBar').style.width = `${pct}%`;
     }
 
+    /* ----- Thèmes (Réglages) ----- */
+    const THEMES = [
+      { id: 'pastel', name: 'Pastel doux', bg: '#f3f0fb', card: '#ffffff', accent: '#8b5cf6', ink: '#2e2650' },
+      { id: 'studio', name: 'Studio de nuit', bg: '#0b0b12', card: '#18181f', accent: '#7c3aed', ink: '#f4f4f5' },
+      { id: 'metro', name: 'Métro de nuit', bg: '#0d1b2a', card: '#132a40', accent: '#facc15', ink: '#f1f5f9' },
+      { id: 'vinyle', name: 'Vinyle', bg: '#0a0a0a', card: '#171717', accent: '#ef4444', ink: '#ffffff' }
+    ];
+    function currentTheme() { return document.documentElement.getAttribute('data-theme') || 'pastel'; }
+    function setTheme(id) {
+      const t = THEMES.find(x => x.id === id);
+      if (!t) return;
+      try { localStorage.setItem('anitche_theme', id); } catch (e) {}
+      document.documentElement.setAttribute('data-theme', id);
+      const m = document.querySelector('meta[name="theme-color"]');
+      if (m) m.setAttribute('content', t.bg);
+      renderThemePicker();
+    }
+    function renderThemePicker() {
+      const box = document.getElementById('themePicker');
+      if (!box) return;
+      const cur = currentTheme();
+      box.innerHTML = THEMES.map(t => `
+        <button type="button" onclick="setTheme('${t.id}')" class="rounded-2xl p-2 border-2 transition ${t.id === cur ? 'border-indigo-500' : 'border-borderSubtle'}" aria-pressed="${t.id === cur}">
+          <div style="background:${t.bg}" class="rounded-xl p-3 h-20 flex flex-col justify-between">
+            <div style="background:${t.card}" class="h-3 rounded"></div>
+            <div style="background:${t.accent}" class="h-5 rounded-md"></div>
+          </div>
+          <div class="text-xs font-semibold text-zinc-200 mt-2">${t.name}${t.id === cur ? ' ✓' : ''}</div>
+        </button>`).join('');
+    }
+
+    function renderQuickStats() {
+      const stats = computeStats();
+      const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+      set('statSessions', stats.totalSessions);
+      set('statMinutes', `${stats.totalMin} min`);
+      set('statStreak', `${stats.streak} jour${stats.streak > 1 ? 's' : ''}`);
+      set('statZeroFiller', stats.zeroFillerCount);
+      return stats;
+    }
+
+    /* Accueil : un bouton pour relancer la dernière séance (mode, durée, langue) */
+    const SHADOW_MODE_LABELS = { phrase: 'Phrase par phrase', simultane: 'Simultané', prompteur: 'Téléprompteur', roleplay: 'Jeu de rôle' };
+    function lastSessionLabel(lc) {
+      const meta = MODES_META[lc.mode] || MODES_META.shadowing;
+      const t = lc.speakTime >= 60 ? `${Math.round(lc.speakTime / 6) / 10} min`.replace('.', ',') : `${lc.speakTime} s`;
+      const sub = lc.mode === 'shadowing' ? ` · ${SHADOW_MODE_LABELS[lc.shadowMode] || ''}` : '';
+      return `${meta.name}${sub} · ${t} · ${(lc.lang || 'fr').toUpperCase()}`;
+    }
+    function defaultLastConfig() {
+      return { mode: 'shadowing', shadowMode: 'phrase', speakTime: 60, prepTime: appState.settings.defaultPrep, difficulty: 'Moyen', shadowingCategory: 'Toutes', lang: currentLang() };
+    }
+    const LAST_CONFIG_KEYS = ['mode', 'difficulty', 'prepTime', 'speakTime', 'debateSide', 'debateIncludeConnector', 'interviewCategory',
+      'shadowingCategory', 'debateCategory', 'shadowMode', 'shadowPrompterWpm', 'roleplayHideMine', 'shadowRepeat', 'shadowModelVoice', 'shadowShowNext'];
+    function rememberLastConfig() {
+      if (configState.trailStepId) return; // les étapes de parcours ne remplacent pas la séance habituelle
+      const lc = { lang: currentLang() };
+      LAST_CONFIG_KEYS.forEach(k => { if (configState[k] !== undefined) lc[k] = configState[k]; });
+      appState.settings.lastConfig = lc;
+      saveState();
+    }
+    function relaunchLastSession() {
+      const lc = appState.settings.lastConfig || defaultLastConfig();
+      LAST_CONFIG_KEYS.forEach(k => { if (lc[k] !== undefined) configState[k] = lc[k]; });
+      configState.trailStepId = null;
+      if (lc.lang && lc.lang !== currentLang()) { appState.settings.trainLang = lc.lang; saveState(); }
+      launchConfiguredSession();
+    }
+
     function renderHomeView() {
       renderLangSwitches();
-      const stats = computeStats();
-      document.getElementById('statSessions').textContent = stats.totalSessions;
-      document.getElementById('statMinutes').textContent = `${stats.totalMin} min`;
-      document.getElementById('statStreak').textContent = `${stats.streak} jour${stats.streak > 1 ? 's' : ''}`;
-      document.getElementById('statZeroFiller').textContent = stats.zeroFillerCount;
+      const stats = renderQuickStats();
+      const streak = document.getElementById('homeStreak');
+      if (streak) streak.textContent = `🔥 ${stats.streak} j`;
+      const lc = appState.settings.lastConfig;
+      document.getElementById('homeRelaunchTitle').textContent = lc ? 'Relancer' : 'Commencer';
+      document.getElementById('homeLastLabel').textContent = lastSessionLabel(lc || defaultLastConfig());
       updateSidebarGoal();
-
-      const grid = document.getElementById('homeModesGrid');
-      grid.innerHTML = Object.values(MODES_META).map(m => `
-        <div onclick="openModeConfig('${m.id}')" class="glass-panel hover:border-indigo-500/40 rounded-2xl p-5 cursor-pointer transition group flex flex-col justify-between">
-          <div>
-            <div class="flex items-center justify-between">
-              <div class="w-11 h-11 rounded-2xl bg-card border border-borderSubtle flex items-center justify-center text-xl group-hover:scale-105 transition">
-                ${m.icon}
-              </div>
-              <span class="text-xs font-semibold text-indigo-400 group-hover:translate-x-0.5 transition">Lancer →</span>
-            </div>
-            <h4 class="text-base font-bold text-white mt-4">${m.name}</h4>
-            <p class="text-xs font-medium text-indigo-300/80 mt-0.5">${m.tagline}</p>
-            <p class="text-xs text-zinc-400 mt-2.5 leading-relaxed">${m.description}</p>
-          </div>
-        </div>
-      `).join('');
     }
 
     /* =========================================================================
@@ -3759,6 +3845,7 @@
 
     async function launchConfiguredSession() {
       unlockAudioForIOS();
+      rememberLastConfig();
       const tabBar = document.getElementById('bottomTabBar');
       if (tabBar) tabBar.classList.add('hidden');
       window.scrollTo(0, 0);
@@ -3884,7 +3971,7 @@
       const circumference = 326.72;
       const ratio = total > 0 ? rem / total : 0;
       ring.style.strokeDashoffset = circumference * (1 - ratio);
-      ring.style.stroke = activeSession.phase === 'PREP' ? '#f59e0b' : '#6366f1';
+      ring.style.stroke = activeSession.phase === 'PREP' ? 'rgb(var(--c-amber-500))' : 'rgb(var(--c-indigo-500))';
     }
 
     function renderActiveSessionUI() {
@@ -6836,6 +6923,7 @@ Règles :
     }
 
     function renderProgressView() {
+      renderQuickStats();
       const filterBar = document.getElementById('progressFilterBar');
       const filters = [
         { id: 'all', label: 'Toutes' },
@@ -6930,6 +7018,7 @@ Règles :
     let resetConfirmArmed = false;
 
     function renderSettingsView() {
+      renderThemePicker();
       renderGeminiSettings();
       renderVoiceSettings();
       const prepOptions = [0, 5, 10, 30, 60];
@@ -7017,7 +7106,7 @@ Règles :
             customTopics: Array.isArray(parsed.customTopics) ? parsed.customTopics : [],
             completedTrailSteps: Array.isArray(parsed.completedTrailSteps) ? parsed.completedTrailSteps : [],
             history: Array.isArray(parsed.history) ? parsed.history : [],
-            activeVersionId: parsed.activeVersionId || 'ver-v1-8',
+            activeVersionId: parsed.activeVersionId || 'ver-v1-11',
             topicSeen: parsed.topicSeen && typeof parsed.topicSeen === 'object' ? parsed.topicSeen : {},
             versions: Array.isArray(parsed.versions) && parsed.versions.length ? parsed.versions : buildBuiltinVersions()
           };
@@ -7051,7 +7140,7 @@ Règles :
 
       appState = JSON.parse(JSON.stringify(defaultState));
       appState.versions = buildBuiltinVersions();
-      appState.activeVersionId = 'ver-v1-8';
+      appState.activeVersionId = 'ver-v1-11';
       saveState();
       resetConfirmArmed = false;
       btn.textContent = "Réinitialiser";

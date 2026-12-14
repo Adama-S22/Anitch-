@@ -1,5 +1,5 @@
 /* Anitché — service worker : fonctionne hors ligne et se met à jour tout seul */
-const CACHE = 'anitche-v1.11.0';
+const CACHE = 'anitche-v1.12.0';
 const ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const ASSETS = [
   './packs.js',
   './packs2.js',
   './packs3.js',
+  './packs4.js',
   './manifest.webmanifest',
   './apple-touch-icon.png',
   './icon-192.png',

@@ -232,6 +232,7 @@
         <button onclick="switchView('train')" class="px-4 py-3.5 rounded-2xl bg-card hover:bg-cardHover border border-borderSubtle text-zinc-200 font-semibold text-sm transition">Autre séance</button>
         <button onclick="startSurpriseSession()" class="px-4 py-3.5 rounded-2xl bg-card hover:bg-cardHover border border-borderSubtle text-zinc-200 font-semibold text-sm transition">🎲 Surprise</button>
       </div>
+      <button id="homeCardsBtn" onclick="configState.mode='cards'; startCardsReview();" class="hidden w-full px-4 py-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-200 font-semibold text-sm transition"></button>
     </section>
 
     <!-- ==================== VUE 2 : ENTRAÎNEMENT (TRAIN) ==================== -->
@@ -257,6 +258,11 @@
     </section>
 
     <!-- ==================== VUE 2B : ARÈNE DE SESSION ACTIVE ==================== -->
+    <!-- ==================== CARTES : révision espacée ==================== -->
+    <section id="view-cards" class="view-section hidden space-y-5">
+      <div id="cardsReview"></div>
+    </section>
+
     <section id="view-session" class="view-section hidden space-y-6">
       <!-- Barre supérieure de session -->
       <div class="flex flex-wrap items-center justify-between gap-3 bg-surface border border-borderSubtle rounded-2xl px-4 py-3">
@@ -843,6 +849,7 @@
   <script src="packs.js"></script>
   <script src="packs2.js"></script>
   <script src="packs3.js"></script>
+  <script src="packs4.js"></script>
   <script>
     // Copie propre du document capturée AVANT tout rendu dynamique (sert aux archives HTML des versions)
     const PRISTINE_HTML = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
@@ -2531,7 +2538,8 @@
       history: [], // { id, date, mode, topic, difficulty, durationSec, ratings, notes, extraInfo }
       activeVersionId: 'ver-v1-11',
       versions: [],
-      topicSeen: {}
+      topicSeen: {},
+      cards: { states: {}, daily: { date: '', newCount: 0, reviews: 0 } }
     };
 
     function buildBaselineV1Version() {
@@ -2805,6 +2813,23 @@
       };
     }
 
+    const V112_CHANGELOG = [
+      'Nouveau mode « Cartes » : flashcards à trou en anglais, réponse tapée, correction tolérante (contractions, 1 faute de frappe)',
+      'Répétition espacée façon Anki (SM-2) : À revoir, Difficile, Bien, Facile ; 8 nouvelles cartes par jour',
+      '8 paquets de 10 cartes : phrasal verbs, faux amis, modaux, expressions du quotidien, mots de liaison, small talk, anglais des séries, prépositions pièges',
+      'Raccourci « Cartes à faire aujourd’hui » sur l’accueil'
+    ];
+
+    function buildBuiltinV112Version(snapshot) {
+      return {
+        id: 'ver-v1-12', tag: 'v1.12', name: 'Cartes à trou', status: 'active', locked: true,
+        createdAt: '2026-12-14T09:00:00.000Z', changelog: [...V112_CHANGELOG],
+        modules: ['Shadowing', 'Débat', 'Interview', 'Zero Filler', 'Cartes', 'Parcours', 'Progression', 'FR / EN', 'Coach IA', 'Voix Gemini', 'Jeu de rôle', 'Voix open source', 'Séquences longues', 'Thèmes'],
+        snapshot: snapshot || JSON.parse(JSON.stringify(buildBaselineV1Version().snapshot)),
+        htmlArchive: null
+      };
+    }
+
     function buildBuiltinVersions() {
       const v10 = buildBaselineV1Version();
       v10.status = 'archived';
@@ -2828,7 +2853,9 @@
       v19.status = 'archived';
       const v110 = buildBuiltinV110Version();
       v110.status = 'archived';
-      return [buildBuiltinV111Version(), v110, v19, v18, v17, v16, v15, v14, v13, v12, v11, v10];
+      const v111 = buildBuiltinV111Version();
+      v111.status = 'archived';
+      return [buildBuiltinV112Version(), v111, v110, v19, v18, v17, v16, v15, v14, v13, v12, v11, v10];
     }
 
     let appState = loadState();
@@ -2891,7 +2918,7 @@
         if (!raw) {
           const fresh = JSON.parse(JSON.stringify(defaultState));
           fresh.versions = buildBuiltinVersions();
-          fresh.activeVersionId = 'ver-v1-11';
+          fresh.activeVersionId = 'ver-v1-12';
           return fresh;
         }
         const parsed = JSON.parse(raw);
@@ -2915,7 +2942,8 @@
         const needsV19 = !versions.some(v => v.id === 'ver-v1-9');
         const needsV110 = !versions.some(v => v.id === 'ver-v1-10');
         const needsV111 = !versions.some(v => v.id === 'ver-v1-11');
-        if (needsV11 || needsV12 || needsV13 || needsV14 || needsV15 || needsV16 || needsV17 || needsV18 || needsV19 || needsV110 || needsV111) {
+        const needsV112 = !versions.some(v => v.id === 'ver-v1-12');
+        if (needsV112 || needsV11 || needsV12 || needsV13 || needsV14 || needsV15 || needsV16 || needsV17 || needsV18 || needsV19 || needsV110 || needsV111) {
           const migrationSnapshot = {
             settings: { ...defaultState.settings, ...(parsed.settings || {}) },
             fillerWords: Array.isArray(parsed.fillerWords) ? [...parsed.fillerWords] : [...DEFAULT_FILLERS],
@@ -2976,8 +3004,13 @@
             v110.status = 'archived';
             versions.unshift(v110);
           }
-          if (needsV111) versions.unshift(buildBuiltinV111Version(migrationSnapshot));
-          activeId = 'ver-v1-11';
+          if (needsV111) {
+            const v111 = buildBuiltinV111Version(JSON.parse(JSON.stringify(migrationSnapshot)));
+            v111.status = 'archived';
+            versions.unshift(v111);
+          }
+          if (needsV112) versions.unshift(buildBuiltinV112Version(migrationSnapshot));
+          activeId = 'ver-v1-12';
         }
 
         return {
@@ -2989,7 +3022,9 @@
           history: Array.isArray(parsed.history) ? parsed.history : [],
           activeVersionId: activeId,
           versions,
-          topicSeen: parsed.topicSeen && typeof parsed.topicSeen === 'object' ? parsed.topicSeen : {}
+          topicSeen: parsed.topicSeen && typeof parsed.topicSeen === 'object' ? parsed.topicSeen : {},
+          cards: parsed.cards && typeof parsed.cards === 'object' && parsed.cards.states
+            ? parsed.cards : { states: {}, daily: { date: '', newCount: 0, reviews: 0 } }
         };
       } catch (e) {
         console.error("Erreur lecture localStorage:", e);
@@ -3081,6 +3116,7 @@
       // Rafraîchir les données de la vue affichée
       if (viewName === 'home') renderHomeView();
       if (viewName === 'train') renderTrainView();
+      if (viewName === 'cards') renderCardsReview();
       if (viewName === 'trails') renderTrailsView();
       if (viewName === 'words') renderWordsView();
       if (viewName === 'progress') renderProgressView();
@@ -3143,6 +3179,277 @@
       document.getElementById('sidebarGoalBar').style.width = `${pct}%`;
     }
 
+    /* =========================================================================
+       CARTES — flashcards à trou en anglais, répétition espacée façon Anki (SM-2)
+       ========================================================================= */
+    const CARD_DECKS = (window.ANITCHE_CARDS && window.ANITCHE_CARDS.decks) || [];
+    const CARDS_BY_ID = {};
+    CARD_DECKS.forEach(d => d.cards.forEach(c => { CARDS_BY_ID[c.id] = { ...c, deck: d.id }; }));
+    const NEW_CARDS_PER_DAY = 8;
+    const CARD_GRADES = [
+      { id: 0, label: 'À revoir', cls: 'bg-rose-500/15 border-rose-500/40 text-rose-200' },
+      { id: 1, label: 'Difficile', cls: 'bg-amber-500/15 border-amber-500/40 text-amber-200' },
+      { id: 2, label: 'Bien', cls: 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200' },
+      { id: 3, label: 'Facile', cls: 'bg-sky-500/15 border-sky-500/40 text-sky-200' }
+    ];
+
+    function localDay(offset = 0) {
+      const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + offset);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    function cardsStore() {
+      if (!appState.cards || !appState.cards.states) appState.cards = { states: {}, daily: { date: '', newCount: 0, reviews: 0 } };
+      const today = localDay();
+      if (appState.cards.daily.date !== today) appState.cards.daily = { date: today, newCount: 0, reviews: 0 };
+      return appState.cards;
+    }
+    function enabledDecks() {
+      const on = appState.settings.cardDecks;
+      return CARD_DECKS.filter(d => !Array.isArray(on) || on.includes(d.id));
+    }
+    function cardsDueSummary() {
+      const st = cardsStore();
+      const today = localDay();
+      const ids = enabledDecks().flatMap(d => d.cards.map(c => c.id));
+      const due = ids.filter(id => st.states[id] && st.states[id].due <= today).length;
+      const unseen = ids.filter(id => !st.states[id]).length;
+      const fresh = Math.min(unseen, Math.max(0, NEW_CARDS_PER_DAY - st.daily.newCount));
+      const learned = ids.filter(id => st.states[id] && st.states[id].reps > 0).length;
+      return { due, fresh, unseen, learned, total: ids.length };
+    }
+
+    // SM-2 : 0 À revoir, 1 Difficile, 2 Bien, 3 Facile
+    function scheduleCard(prev, grade) {
+      const s = { reps: 0, ef: 2.5, interval: 0, lapses: 0, ...(prev || {}) };
+      if (grade === 0) return { ...s, reps: 0, interval: 0, lapses: s.lapses + (s.reps > 0 ? 1 : 0), ef: Math.max(1.3, s.ef - 0.2), due: localDay(0) };
+      const q = [0, 3, 4, 5][grade];
+      const ef = Math.max(1.3, s.ef + (0.1 - (5 - q) * (0.08 + (5 - q) * 0.02)));
+      let interval;
+      if (s.reps === 0) interval = grade === 3 ? 4 : 1;
+      else if (s.reps === 1) interval = grade === 1 ? 3 : grade === 2 ? 6 : 8;
+      else interval = Math.max(s.interval + 1, Math.round(s.interval * (grade === 1 ? 1.2 : grade === 2 ? ef : ef * 1.3)));
+      return { ...s, reps: s.reps + 1, ef, interval, due: localDay(interval) };
+    }
+    function intervalLabel(days) {
+      if (days <= 0) return 'aujourd’hui';
+      if (days < 30) return `${days} j`;
+      if (days < 365) return `${Math.round(days / 30)} mois`;
+      return `${Math.round(days / 36.5) / 10} an`.replace('.', ',');
+    }
+
+    // Correction tolérante : majuscules, ponctuation, accents, contractions (I'm = I am), 1 faute de frappe
+    function normAnswer(x) {
+      let t = String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’‘`]/g, "'");
+      // Contractions tapées sans apostrophe (clavier du téléphone) : im, dont, cant…
+      t = t.replace(/\b(im|dont|doesnt|didnt|cant|wont|isnt|arent|wasnt|werent|havent|hasnt|couldnt|shouldnt|wouldnt|youre|theyre|were|ive|youve|weve|thats|whats|hows|theres)\b/g, (w) => ({
+        im: "i'm", dont: "don't", doesnt: "doesn't", didnt: "didn't", cant: "can't", wont: "won't", isnt: "isn't", arent: "aren't",
+        wasnt: "wasn't", werent: "weren't", havent: "haven't", hasnt: "hasn't", couldnt: "couldn't", shouldnt: "shouldn't", wouldnt: "wouldn't",
+        youre: "you're", theyre: "they're", were: 'were', ive: "i've", youve: "you've", weve: "we've", thats: "that's", whats: "what's", hows: "how's", theres: "there's"
+      })[w]);
+      t = t.replace(/\bcan't\b/g, 'can not').replace(/\bcannot\b/g, 'can not').replace(/\bwon't\b/g, 'will not')
+        .replace(/n't\b/g, ' not').replace(/'re\b/g, ' are').replace(/'ve\b/g, ' have').replace(/'ll\b/g, ' will')
+        .replace(/'m\b/g, ' am').replace(/\b(it|that|what|there|he|she|who|where|how)'s\b/g, '$1 is').replace(/'d\b/g, ' would');
+      return t.replace(/[^a-z0-9' ]+/g, ' ').replace(/'/g, '').replace(/\s+/g, ' ').trim();
+    }
+    function editDistance(a, b) {
+      const m = a.length, n = b.length;
+      if (Math.abs(m - n) > 2) return 9;
+      let prev = Array.from({ length: n + 1 }, (_, j) => j);
+      for (let i = 1; i <= m; i++) {
+        const cur = [i];
+        for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        prev = cur;
+      }
+      return prev[n];
+    }
+    function checkCardAnswer(card, typed) {
+      const a = normAnswer(typed);
+      if (!a) return 'wrong';
+      const goods = [card.target, ...(card.alts || [])].map(normAnswer);
+      if (goods.includes(a) || a === normAnswer(card.en)) return 'right';
+      const t = normAnswer(card.target);
+      if (t.length >= 4 && editDistance(a, t) <= (t.length >= 10 ? 2 : 1)) return 'almost';
+      return 'wrong';
+    }
+    function clozeOf(card) {
+      const i = card.en.indexOf(card.target);
+      return { before: card.en.slice(0, i), after: card.en.slice(i + card.target.length) };
+    }
+
+    let cardsSession = null;
+    function startCardsReview() {
+      const st = cardsStore();
+      const today = localDay();
+      const decks = enabledDecks();
+      const due = decks.flatMap(d => d.cards).filter(c => st.states[c.id] && st.states[c.id].due <= today)
+        .sort((a, b) => st.states[a.id].due.localeCompare(st.states[b.id].due)).map(c => c.id);
+      // Nouvelles cartes : on alterne les paquets
+      const pools = decks.map(d => d.cards.filter(c => !st.states[c.id]).map(c => c.id));
+      const fresh = [];
+      const quota = Math.max(0, NEW_CARDS_PER_DAY - st.daily.newCount);
+      for (let i = 0; fresh.length < quota && pools.some(p => i < p.length); i++) {
+        pools.forEach(p => { if (i < p.length && fresh.length < quota) fresh.push(p[i]); });
+      }
+      cardsSession = { queue: [...due, ...fresh], done: 0, right: 0, again: 0, phase: 'question', typed: '', result: null };
+      document.querySelectorAll('.view-section').forEach(sec => sec.classList.add('hidden'));
+      document.getElementById('view-cards').classList.remove('hidden');
+      window.scrollTo(0, 0);
+      renderCardsReview();
+    }
+    function submitCardAnswer(giveUp = false) {
+      const cs = cardsSession;
+      if (!cs || cs.phase !== 'question') return;
+      const card = CARDS_BY_ID[cs.queue[0]];
+      const input = document.getElementById('cardAnswerInput');
+      cs.typed = giveUp ? '' : (input ? input.value : '');
+      if (!giveUp && !cs.typed.trim()) { const err = document.getElementById('cardAnswerError'); if (err) err.classList.remove('hidden'); return; }
+      cs.result = giveUp ? 'wrong' : checkCardAnswer(card, cs.typed);
+      cs.phase = 'answer';
+      renderCardsReview();
+    }
+    function gradeCard(grade) {
+      const cs = cardsSession;
+      if (!cs || cs.phase !== 'answer') return;
+      const st = cardsStore();
+      const id = cs.queue.shift();
+      if (!st.states[id]) st.daily.newCount += 1;
+      st.states[id] = scheduleCard(st.states[id], grade);
+      st.daily.reviews += 1;
+      cs.done += 1;
+      if (grade === 0) { cs.again += 1; cs.queue.splice(Math.min(cs.queue.length, 3), 0, id); }
+      else if (cs.result === 'right') cs.right += 1;
+      cs.phase = 'question'; cs.typed = ''; cs.result = null;
+      saveState();
+      renderCardsReview();
+    }
+    function toggleCardDeck(id) {
+      const all = CARD_DECKS.map(d => d.id);
+      let on = Array.isArray(appState.settings.cardDecks) ? [...appState.settings.cardDecks] : [...all];
+      on = on.includes(id) ? on.filter(x => x !== id) : [...on, id];
+      if (!on.length) { showToast('Garde au moins un paquet actif.', 'error'); return; }
+      appState.settings.cardDecks = on;
+      saveState();
+      renderTrainView();
+    }
+
+    function cardsConfigPanelHtml() {
+      const sum = cardsDueSummary();
+      const st = cardsStore();
+      const on = enabledDecks().map(d => d.id);
+      return `
+        <div class="space-y-5">
+          <div>
+            <h3 class="text-lg font-bold text-white">📚 Cartes</h3>
+            <p class="text-xs text-zinc-400 mt-1">Une phrase en anglais avec un trou : tape le mot ou l’expression qui manque. Les cartes reviennent au bon moment, comme dans Anki. ${NEW_CARDS_PER_DAY} nouvelles cartes par jour au maximum.</p>
+          </div>
+          <div class="grid grid-cols-3 gap-3 text-center">
+            <div class="p-3 rounded-2xl bg-card border border-borderSubtle"><div class="text-xl font-extrabold text-white">${sum.due}</div><div class="text-[11px] text-zinc-400">à revoir</div></div>
+            <div class="p-3 rounded-2xl bg-card border border-borderSubtle"><div class="text-xl font-extrabold text-white">${sum.fresh}</div><div class="text-[11px] text-zinc-400">nouvelles</div></div>
+            <div class="p-3 rounded-2xl bg-card border border-borderSubtle"><div class="text-xl font-extrabold text-white">${sum.learned}/${sum.total}</div><div class="text-[11px] text-zinc-400">apprises</div></div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-zinc-300 mb-2">Paquets actifs</label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              ${CARD_DECKS.map(d => {
+                const learned = d.cards.filter(c => st.states[c.id] && st.states[c.id].reps > 0).length;
+                const active = on.includes(d.id);
+                return `<button type="button" onclick="toggleCardDeck('${d.id}')" class="flex items-center justify-between gap-2 py-2.5 px-3 rounded-xl text-xs font-semibold border transition ${
+                  active ? 'bg-indigo-500/15 border-indigo-500/60 text-white' : 'bg-card border-borderSubtle text-zinc-500'}">
+                  <span>${d.icon} ${escapeHtml(d.name)}</span><span class="text-[11px] ${active ? 'text-indigo-200' : 'text-zinc-500'}">${learned}/${d.cards.length}</span></button>`;
+              }).join('')}
+            </div>
+          </div>
+          <button onclick="launchConfiguredSession()" class="w-full py-3.5 rounded-2xl bg-indigo-500 text-white font-bold text-sm transition active:scale-[0.98]">${sum.due + sum.fresh ? `Réviser (${sum.due + sum.fresh})` : 'Rien à revoir aujourd’hui'}</button>
+          ${st.daily.reviews ? `<p class="text-[11px] text-zinc-500 text-center">Aujourd’hui : ${st.daily.reviews} réponse${st.daily.reviews > 1 ? 's' : ''}.</p>` : ''}
+        </div>`;
+    }
+
+    function renderCardsReview() {
+      const box = document.getElementById('cardsReview');
+      if (!box) return;
+      const cs = cardsSession;
+      const header = (extra = '') => `
+        <div class="flex items-center justify-between gap-3">
+          <button onclick="cardsSession=null; switchView('train')" class="text-xs font-semibold text-zinc-400 hover:text-white">✕ Terminer</button>
+          <span class="text-xs font-semibold text-zinc-400">${extra}</span>
+        </div>`;
+      if (!cs || !cs.queue.length) {
+        const s = cs || { done: 0, right: 0, again: 0 };
+        const sum = cardsDueSummary();
+        box.innerHTML = `${header()}
+          <div class="glass-panel rounded-3xl p-8 text-center space-y-3 mt-4">
+            <div class="text-4xl">🎉</div>
+            <h3 class="text-xl font-extrabold text-white">${s.done ? 'Révision terminée' : 'Rien à revoir pour l’instant'}</h3>
+            <p class="text-sm text-zinc-400">${s.done ? `${s.done} réponse${s.done > 1 ? 's' : ''} · ${s.right} juste${s.right > 1 ? 's' : ''} du premier coup · ${s.again} à revoir.` : 'Reviens demain pour de nouvelles cartes.'}</p>
+            <p class="text-xs text-zinc-500">${sum.learned}/${sum.total} cartes apprises.</p>
+            <button onclick="cardsSession=null; switchView('home')" class="mt-2 px-5 py-3 rounded-2xl bg-indigo-500 text-white font-bold text-sm">Retour à l’accueil</button>
+          </div>`;
+        return;
+      }
+      const card = CARDS_BY_ID[cs.queue[0]];
+      const deck = CARD_DECKS.find(d => d.id === card.deck);
+      const isNew = !cardsStore().states[card.id];
+      const cz = clozeOf(card);
+      const words = card.target.trim().split(/\s+/).length;
+      const left = `${cs.queue.length} restante${cs.queue.length > 1 ? 's' : ''}`;
+      const sentence = (filled) => `${escapeHtml(cz.before)}${filled}${escapeHtml(cz.after)}`;
+      if (cs.phase === 'question') {
+        box.innerHTML = `${header(left)}
+          <div class="glass-panel rounded-3xl p-6 space-y-5 mt-4">
+            <div class="flex items-center justify-between text-[11px] font-semibold text-zinc-400">
+              <span>${deck.icon} ${escapeHtml(deck.name)}</span>${isNew ? '<span class="px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-200">Nouvelle</span>' : ''}
+            </div>
+            <p class="text-xl font-semibold text-white leading-relaxed">${sentence(`<span class="inline-block min-w-[4rem] border-b-2 border-indigo-400 text-indigo-300 text-center">&nbsp;___&nbsp;</span>`)}</p>
+            <p class="text-sm text-zinc-400 italic">${escapeHtml(card.fr)}</p>
+            <p class="text-[11px] text-zinc-500">${words} mot${words > 1 ? 's' : ''} attendu${words > 1 ? 's' : ''}</p>
+            <div>
+              <input id="cardAnswerInput" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Tape ta réponse"
+                class="w-full px-4 py-3 rounded-2xl bg-card border border-borderSubtle text-white text-base focus:outline-none focus:border-indigo-500"
+                onkeydown="if(event.key==='Enter'){event.preventDefault(); event.stopPropagation(); submitCardAnswer();}" oninput="document.getElementById('cardAnswerError').classList.add('hidden')" />
+              <p id="cardAnswerError" class="hidden text-xs text-rose-300 mt-1.5">Tape une réponse d’abord, ou touche « Je ne sais pas ».</p>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <button onclick="submitCardAnswer(true)" class="py-3 rounded-2xl bg-card border border-borderSubtle text-zinc-300 font-semibold text-sm">Je ne sais pas</button>
+              <button onclick="submitCardAnswer()" class="py-3 rounded-2xl bg-indigo-500 text-white font-bold text-sm">Valider</button>
+            </div>
+          </div>`;
+        const inp = document.getElementById('cardAnswerInput');
+        if (inp) setTimeout(() => inp.focus(), 50);
+        return;
+      }
+      const verdict = {
+        right: ['✅ Correct', 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200', 2],
+        almost: ['🟡 Presque : attention à l’orthographe', 'bg-amber-500/15 border-amber-500/40 text-amber-200', 1],
+        wrong: [cs.typed ? '❌ Pas tout à fait' : '👀 La réponse', 'bg-rose-500/15 border-rose-500/40 text-rose-200', 0]
+      }[cs.result];
+      const prev = cardsStore().states[card.id];
+      box.innerHTML = `${header(left)}
+        <div class="glass-panel rounded-3xl p-6 space-y-4 mt-4">
+          <div class="px-4 py-2.5 rounded-2xl border text-sm font-bold ${verdict[1]}">${verdict[0]}${cs.typed && cs.result !== 'right' ? `<div class="text-xs font-normal mt-0.5">Ta réponse : « ${escapeHtml(cs.typed)} »</div>` : ''}</div>
+          <p class="text-xl font-semibold text-white leading-relaxed">${sentence(`<strong class="text-indigo-300">${escapeHtml(card.target)}</strong>`)}</p>
+          <p class="text-sm text-zinc-400 italic">${escapeHtml(card.fr)}</p>
+          ${card.alts && card.alts.length ? `<p class="text-[11px] text-zinc-500">Accepté aussi : ${card.alts.map(escapeHtml).join(', ')}</p>` : ''}
+          <div class="p-3.5 rounded-2xl bg-card border border-borderSubtle text-sm text-zinc-300 leading-relaxed">💡 ${escapeHtml(card.note)}</div>
+          <div>
+            <p class="text-[11px] text-zinc-500 mb-2">Quand revoir cette carte ?</p>
+            <div class="grid grid-cols-4 gap-2">
+              ${CARD_GRADES.map(g => {
+                const next = scheduleCard(prev, g.id);
+                const ring = g.id === verdict[2] ? ' ring-2 ring-offset-0 ring-indigo-400' : '';
+                return `<button onclick="gradeCard(${g.id})" class="py-2.5 rounded-xl border text-xs font-bold ${g.cls}${ring}">${g.label}<div class="text-[10px] font-normal opacity-80">${g.id === 0 ? 'tout de suite' : intervalLabel(next.interval)}</div></button>`;
+              }).join('')}
+            </div>
+          </div>
+        </div>`;
+    }
+    document.addEventListener('keydown', (e) => {
+      if (!cardsSession || cardsSession.phase !== 'answer') return;
+      if (document.getElementById('view-cards').classList.contains('hidden')) return;
+      const n = ['1', '2', '3', '4'].indexOf(e.key);
+      if (n >= 0) gradeCard(n);
+      else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); gradeCard({ right: 2, almost: 1, wrong: 0 }[cardsSession.result]); }
+    });
+
     /* ----- Thèmes (Réglages) ----- */
     const THEMES = [
       { id: 'pastel', name: 'Pastel doux', bg: '#f3f0fb', card: '#ffffff', accent: '#8b5cf6', ink: '#2e2650' },
@@ -3187,6 +3494,7 @@
     /* Accueil : un bouton pour relancer la dernière séance (mode, durée, langue) */
     const SHADOW_MODE_LABELS = { phrase: 'Phrase par phrase', simultane: 'Simultané', prompteur: 'Téléprompteur', roleplay: 'Jeu de rôle' };
     function lastSessionLabel(lc) {
+      if (lc.mode === 'cards') { const d = cardsDueSummary(); return `Cartes · ${d.due + d.fresh} à faire aujourd'hui`; }
       const meta = MODES_META[lc.mode] || MODES_META.shadowing;
       const t = lc.speakTime >= 60 ? `${Math.round(lc.speakTime / 6) / 10} min`.replace('.', ',') : `${lc.speakTime} s`;
       const sub = lc.mode === 'shadowing' ? ` · ${SHADOW_MODE_LABELS[lc.shadowMode] || ''}` : '';
@@ -3220,6 +3528,13 @@
       const lc = appState.settings.lastConfig;
       document.getElementById('homeRelaunchTitle').textContent = lc ? 'Relancer' : 'Commencer';
       document.getElementById('homeLastLabel').textContent = lastSessionLabel(lc || defaultLastConfig());
+      const cb = document.getElementById('homeCardsBtn');
+      if (cb) {
+        const d = cardsDueSummary();
+        const n = d.due + d.fresh;
+        cb.classList.toggle('hidden', !n || (lc && lc.mode === 'cards'));
+        cb.textContent = `📚 Cartes · ${n} à faire aujourd'hui`;
+      }
       updateSidebarGoal();
     }
 
@@ -3275,7 +3590,24 @@
             </div>
           </button>
         `;
-      }).join('');
+      }).join('') + (() => {
+        const active = configState.mode === 'cards';
+        const due = cardsDueSummary();
+        return `
+          <button onclick="selectTrainMode('cards')" class="p-4 rounded-2xl border text-left transition ${
+            active
+              ? 'bg-indigo-500/15 border-indigo-500 text-white shadow-lg shadow-indigo-500/10'
+              : 'bg-card border-borderSubtle text-zinc-400 hover:text-white hover:bg-cardHover'
+          }">
+            <div class="flex items-center gap-2.5">
+              <span class="text-xl">📚</span>
+              <div>
+                <div class="font-bold text-sm text-white">Cartes</div>
+                <div class="text-[11px] text-zinc-400 line-clamp-1">${due.due + due.fresh ? `${due.due + due.fresh} à faire aujourd'hui` : 'Flashcards à trou, en anglais'}</div>
+              </div>
+            </div>
+          </button>`;
+      })();
 
       renderSessionConfigPanel();
     }
@@ -3288,6 +3620,7 @@
     function renderSessionConfigPanel() {
       const meta = MODES_META[configState.mode];
       const panel = document.getElementById('sessionConfigPanel');
+      if (configState.mode === 'cards') { panel.innerHTML = cardsConfigPanelHtml(); return; }
       const difficulties = ['Facile', 'Moyen', 'Difficile', 'Challenge'];
       const prepChoices = [0, 5, 10, 30, 60];
       const speakChoices = [30, 60, 90, 120, 180];
@@ -3846,6 +4179,7 @@
     async function launchConfiguredSession() {
       unlockAudioForIOS();
       rememberLastConfig();
+      if (configState.mode === 'cards') { startCardsReview(); return; }
       const tabBar = document.getElementById('bottomTabBar');
       if (tabBar) tabBar.classList.add('hidden');
       window.scrollTo(0, 0);
@@ -7106,7 +7440,7 @@ Règles :
             customTopics: Array.isArray(parsed.customTopics) ? parsed.customTopics : [],
             completedTrailSteps: Array.isArray(parsed.completedTrailSteps) ? parsed.completedTrailSteps : [],
             history: Array.isArray(parsed.history) ? parsed.history : [],
-            activeVersionId: parsed.activeVersionId || 'ver-v1-11',
+            activeVersionId: parsed.activeVersionId || 'ver-v1-12',
             topicSeen: parsed.topicSeen && typeof parsed.topicSeen === 'object' ? parsed.topicSeen : {},
             versions: Array.isArray(parsed.versions) && parsed.versions.length ? parsed.versions : buildBuiltinVersions()
           };
@@ -7140,7 +7474,7 @@ Règles :
 
       appState = JSON.parse(JSON.stringify(defaultState));
       appState.versions = buildBuiltinVersions();
-      appState.activeVersionId = 'ver-v1-11';
+      appState.activeVersionId = 'ver-v1-12';
       saveState();
       resetConfirmArmed = false;
       btn.textContent = "Réinitialiser";

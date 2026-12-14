@@ -2541,7 +2541,7 @@
       customTopics: [], // { id, mode, difficulty, text, hint, category }
       completedTrailSteps: [],
       history: [], // { id, date, mode, topic, difficulty, durationSec, ratings, notes, extraInfo }
-      activeVersionId: 'ver-v1-13',
+      activeVersionId: 'ver-v1-14',
       versions: [],
       topicSeen: {},
       cards: { states: {}, daily: { date: '', newCount: 0, reviews: 0 } },
@@ -2853,6 +2853,23 @@
       };
     }
 
+    const V114_CHANGELOG = [
+      'Phrases à trou façon Duolingo : un chemin d’unités (une par paquet) avec 2 leçons de 10 phrases chacune',
+      'Nouvel exercice « Remettre la phrase dans l’ordre », mélangé au hasard avec « Taper le mot »',
+      'Barre de progression, combo, sons, phrase ratée reproposée en fin de leçon, XP et objectif du jour (30 XP) avec série',
+      'Révisions espacées : 3 phrases à revoir dans chaque leçon + bouton « Réviser » ; 160 phrases (80 nouvelles)'
+    ];
+
+    function buildBuiltinV114Version(snapshot) {
+      return {
+        id: 'ver-v1-14', tag: 'v1.14', name: 'Phrases à trou façon Duolingo', status: 'active', locked: true,
+        createdAt: '2026-12-14T15:00:00.000Z', changelog: [...V114_CHANGELOG],
+        modules: ['Shadowing', 'Débat', 'Interview', 'Zero Filler', 'Phrases à trou', 'Cartes', 'Parcours', 'Progression', 'FR / EN', 'Coach IA', 'Voix Gemini', 'Jeu de rôle', 'Voix open source', 'Séquences longues', 'Thèmes'],
+        snapshot: snapshot || JSON.parse(JSON.stringify(buildBaselineV1Version().snapshot)),
+        htmlArchive: null
+      };
+    }
+
     function buildBuiltinVersions() {
       const v10 = buildBaselineV1Version();
       v10.status = 'archived';
@@ -2880,7 +2897,9 @@
       v111.status = 'archived';
       const v112 = buildBuiltinV112Version();
       v112.status = 'archived';
-      return [buildBuiltinV113Version(), v112, v111, v110, v19, v18, v17, v16, v15, v14, v13, v12, v11, v10];
+      const v113 = buildBuiltinV113Version();
+      v113.status = 'archived';
+      return [buildBuiltinV114Version(), v113, v112, v111, v110, v19, v18, v17, v16, v15, v14, v13, v12, v11, v10];
     }
 
     let appState = loadState();
@@ -2943,7 +2962,7 @@
         if (!raw) {
           const fresh = JSON.parse(JSON.stringify(defaultState));
           fresh.versions = buildBuiltinVersions();
-          fresh.activeVersionId = 'ver-v1-13';
+          fresh.activeVersionId = 'ver-v1-14';
           return fresh;
         }
         const parsed = JSON.parse(raw);
@@ -2969,7 +2988,8 @@
         const needsV111 = !versions.some(v => v.id === 'ver-v1-11');
         const needsV112 = !versions.some(v => v.id === 'ver-v1-12');
         const needsV113 = !versions.some(v => v.id === 'ver-v1-13');
-        if (needsV113 || needsV112 || needsV11 || needsV12 || needsV13 || needsV14 || needsV15 || needsV16 || needsV17 || needsV18 || needsV19 || needsV110 || needsV111) {
+        const needsV114 = !versions.some(v => v.id === 'ver-v1-14');
+        if (needsV114 || needsV113 || needsV112 || needsV11 || needsV12 || needsV13 || needsV14 || needsV15 || needsV16 || needsV17 || needsV18 || needsV19 || needsV110 || needsV111) {
           const migrationSnapshot = {
             settings: { ...defaultState.settings, ...(parsed.settings || {}) },
             fillerWords: Array.isArray(parsed.fillerWords) ? [...parsed.fillerWords] : [...DEFAULT_FILLERS],
@@ -3040,8 +3060,13 @@
             v112.status = 'archived';
             versions.unshift(v112);
           }
-          if (needsV113) versions.unshift(buildBuiltinV113Version(migrationSnapshot));
-          activeId = 'ver-v1-13';
+          if (needsV113) {
+            const v113 = buildBuiltinV113Version(JSON.parse(JSON.stringify(migrationSnapshot)));
+            v113.status = 'archived';
+            versions.unshift(v113);
+          }
+          if (needsV114) versions.unshift(buildBuiltinV114Version(migrationSnapshot));
+          activeId = 'ver-v1-14';
         }
 
         return {
@@ -3237,21 +3262,6 @@
       if (appState.cards.daily.date !== today) appState.cards.daily = { date: today, newCount: 0, reviews: 0 };
       return appState.cards;
     }
-    function enabledDecks() {
-      const on = appState.settings.cardDecks;
-      return CARD_DECKS.filter(d => !Array.isArray(on) || on.includes(d.id));
-    }
-    function cardsDueSummary() {
-      const st = cardsStore();
-      const today = localDay();
-      const ids = enabledDecks().flatMap(d => d.cards.map(c => c.id));
-      const due = ids.filter(id => st.states[id] && st.states[id].due <= today).length;
-      const unseen = ids.filter(id => !st.states[id]).length;
-      const fresh = Math.min(unseen, Math.max(0, NEW_CARDS_PER_DAY - st.daily.newCount));
-      const learned = ids.filter(id => st.states[id] && st.states[id].reps > 0).length;
-      return { due, fresh, unseen, learned, total: ids.length };
-    }
-
     // SM-2 : 0 À revoir, 1 Difficile, 2 Bien, 3 Facile
     function scheduleCard(prev, grade) {
       const s = { reps: 0, ef: 2.5, interval: 0, lapses: 0, ...(prev || {}) };
@@ -3310,91 +3320,253 @@
       return { before: card.en.slice(0, i), after: card.en.slice(i + card.target.length) };
     }
 
-    let cardsSession = null;
-    function startCardsReview() {
+    /* ----- Phrases à trou : leçons façon Duolingo -----
+       Chaque paquet = une unité de 2 leçons (10 phrases). Exercices au hasard : taper le mot ou remettre la phrase dans l'ordre.
+       Jusqu'à 3 phrases à revoir s'ajoutent à chaque leçon ; le bouton « Réviser » donne le reste. XP, combo, objectif du jour. */
+    const LESSON_SIZE = 10;
+    const LESSON_REVIEWS = 3;
+    const XP_GOAL_DEFAULT = 30;
+    function lessonCount(deck) { return Math.ceil(deck.cards.length / LESSON_SIZE); }
+    function lessonKey(deckId, n) { return `${deckId}:${n}`; }
+    function cardsLessons() { const st = cardsStore(); if (!st.lessons) st.lessons = {}; return st.lessons; }
+    function isLessonDone(deckId, n) { return !!(cardsLessons()[lessonKey(deckId, n)] || {}).done; }
+    function isLessonOpen(deckId, n) { return n === 1 || isLessonDone(deckId, n - 1); }
+    function nextLesson() {
+      for (const d of CARD_DECKS) for (let n = 1; n <= lessonCount(d); n++) if (!isLessonDone(d.id, n) && isLessonOpen(d.id, n)) return { deck: d.id, n };
+      return null;
+    }
+
+    function xpGoal() { return appState.settings.xpGoal || XP_GOAL_DEFAULT; }
+    function cardsXp() {
+      const st = cardsStore();
+      if (!st.xp) st.xp = { date: '', today: 0, total: 0, streak: 0, lastGoal: '' };
+      if (st.xp.date !== localDay()) { st.xp.date = localDay(); st.xp.today = 0; }
+      return st.xp;
+    }
+    function xpStreak() {
+      const x = cardsXp();
+      return x.lastGoal === localDay() || x.lastGoal === localDay(-1) ? x.streak : 0;
+    }
+    function addXp(n) {
+      const x = cardsXp();
+      const before = x.today;
+      x.today += n; x.total += n;
+      if (before < xpGoal() && x.today >= xpGoal() && x.lastGoal !== localDay()) {
+        x.streak = x.lastGoal === localDay(-1) ? x.streak + 1 : 1;
+        x.lastGoal = localDay();
+        return true;
+      }
+      return false;
+    }
+    function cardsDueSummary() {
       const st = cardsStore();
       const today = localDay();
-      const decks = enabledDecks();
-      const due = decks.flatMap(d => d.cards).filter(c => st.states[c.id] && st.states[c.id].due <= today)
+      const ids = CARD_DECKS.flatMap(d => d.cards.map(c => c.id));
+      const due = ids.filter(id => st.states[id] && st.states[id].due <= today).length;
+      const learned = ids.filter(id => st.states[id] && st.states[id].reps > 0).length;
+      const x = cardsXp();
+      return { due, fresh: x.today < xpGoal() ? 1 : 0, learned, total: ids.length, xp: x.today, goal: xpGoal() };
+    }
+    function dueCardIds(exclude = []) {
+      const st = cardsStore();
+      const today = localDay();
+      return CARD_DECKS.flatMap(d => d.cards).filter(c => st.states[c.id] && st.states[c.id].due <= today && !exclude.includes(c.id))
         .sort((a, b) => st.states[a.id].due.localeCompare(st.states[b.id].due)).map(c => c.id);
-      // Nouvelles cartes : on alterne les paquets
-      const pools = decks.map(d => d.cards.filter(c => !st.states[c.id]).map(c => c.id));
-      const fresh = [];
-      const quota = Math.max(0, NEW_CARDS_PER_DAY - st.daily.newCount);
-      for (let i = 0; fresh.length < quota && pools.some(p => i < p.length); i++) {
-        pools.forEach(p => { if (i < p.length && fresh.length < quota) fresh.push(p[i]); });
+    }
+    function shuffled(arr) { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+    function exerciseKind(card) {
+      const words = card.en.trim().split(/\s+/).length;
+      if (words < 4 || words > 14) return 'type';
+      return Math.random() < 0.5 ? 'type' : 'order';
+    }
+    function makeItem(id) {
+      const card = CARDS_BY_ID[id];
+      const kind = exerciseKind(card);
+      const item = { id, kind, tries: 0 };
+      if (kind === 'order') {
+        const tokens = card.en.trim().split(/\s+/).map((t, i) => ({ t, i }));
+        let bank = shuffled(tokens);
+        for (let k = 0; k < 5 && bank.every((x, i) => x.i === i); k++) bank = shuffled(tokens);
+        item.bank = bank; item.picked = [];
       }
-      cardsSession = { queue: [...due, ...fresh], done: 0, right: 0, again: 0, phase: 'question', typed: '', result: null };
+      return item;
+    }
+
+    let cardsSession = null;
+    function startLesson(deckId, n) {
+      const deck = CARD_DECKS.find(d => d.id === deckId);
+      if (!deck || !isLessonOpen(deckId, n)) return;
+      const ids = deck.cards.slice((n - 1) * LESSON_SIZE, n * LESSON_SIZE).map(c => c.id);
+      const reviews = dueCardIds(ids).slice(0, LESSON_REVIEWS);
+      const order = shuffled(ids);
+      reviews.forEach((id, k) => order.splice(Math.min(order.length, 3 + k * 4), 0, id));
+      openCardsSession({ kind: 'lesson', deck: deckId, n, items: order.map(makeItem) });
+    }
+    function startCardsRevision() {
+      const ids = dueCardIds().slice(0, 15);
+      if (!ids.length) { showToast('Rien à revoir pour l’instant.', 'success'); return; }
+      openCardsSession({ kind: 'review', items: shuffled(ids).map(makeItem) });
+    }
+    // « Relancer » et le raccourci de l'accueil : la prochaine leçon, ou une révision s'il y a beaucoup à revoir
+    function startCardsReview() {
+      const nl = nextLesson();
+      const due = dueCardIds().length;
+      if (nl && due < 8) return startLesson(nl.deck, nl.n);
+      if (due) return startCardsRevision();
+      showCardsPath();
+    }
+    function showCardsPath() { configState.mode = 'cards'; switchView('train'); }
+    function openCardsSession(cfg) {
+      appState.settings.lastConfig = { mode: 'cards', lang: currentLang() };
+      cardsSession = { ...cfg, total: cfg.items.length, queue: cfg.items, cleared: 0, firstRight: 0, answered: 0, combo: 0, maxCombo: 0, xp: 0, phase: 'question', typed: '', result: null };
       document.querySelectorAll('.view-section').forEach(sec => sec.classList.add('hidden'));
       document.getElementById('view-cards').classList.remove('hidden');
+      const tabBar = document.getElementById('bottomTabBar'); if (tabBar) tabBar.classList.add('hidden');
       window.scrollTo(0, 0);
+      renderCardsReview();
+    }
+    function quitCardsSession() {
+      if (cardsSession && cardsSession.phase !== 'done' && cardsSession.answered && !confirm('Quitter la leçon ? La leçon ne sera pas validée (les réponses déjà données comptent pour les révisions).')) return;
+      cardsSession = null;
+      showCardsPath();
+    }
+
+    function pickOrderTile(k) {
+      const it = cardsSession && cardsSession.queue[0];
+      if (!it || cardsSession.phase !== 'question') return;
+      it.picked.push(it.bank.splice(k, 1)[0]);
+      renderCardsReview();
+    }
+    function unpickOrderTile(k) {
+      const it = cardsSession && cardsSession.queue[0];
+      if (!it || cardsSession.phase !== 'question') return;
+      it.bank.push(it.picked.splice(k, 1)[0]);
       renderCardsReview();
     }
     function submitCardAnswer(giveUp = false) {
       const cs = cardsSession;
       if (!cs || cs.phase !== 'question') return;
-      const card = CARDS_BY_ID[cs.queue[0]];
-      const input = document.getElementById('cardAnswerInput');
-      cs.typed = giveUp ? '' : (input ? input.value : '');
-      if (!giveUp && !cs.typed.trim()) { const err = document.getElementById('cardAnswerError'); if (err) err.classList.remove('hidden'); return; }
-      cs.result = giveUp ? 'wrong' : checkCardAnswer(card, cs.typed);
-      cs.phase = 'answer';
-      renderCardsReview();
-    }
-    function gradeCard(grade) {
-      const cs = cardsSession;
-      if (!cs || cs.phase !== 'answer') return;
+      const it = cs.queue[0];
+      const card = CARDS_BY_ID[it.id];
+      if (it.kind === 'order') {
+        if (!giveUp && !it.picked.length) return;
+        cs.typed = it.picked.map(x => x.t).join(' ');
+        cs.result = giveUp ? 'wrong' : (normAnswer(cs.typed) === normAnswer(card.en) ? 'right' : 'wrong');
+      } else {
+        const input = document.getElementById('cardAnswerInput');
+        cs.typed = giveUp ? '' : (input ? input.value : '');
+        if (!giveUp && !cs.typed.trim()) { const err = document.getElementById('cardAnswerError'); if (err) err.classList.remove('hidden'); return; }
+        cs.result = giveUp ? 'wrong' : checkCardAnswer(card, cs.typed);
+      }
+      const ok = cs.result !== 'wrong';
       const st = cardsStore();
-      const id = cs.queue.shift();
-      if (!st.states[id]) st.daily.newCount += 1;
-      st.states[id] = scheduleCard(st.states[id], grade);
-      st.daily.reviews += 1;
-      cs.done += 1;
-      if (grade === 0) { cs.again += 1; cs.queue.splice(Math.min(cs.queue.length, 3), 0, id); }
-      else if (cs.result === 'right') cs.right += 1;
-      cs.phase = 'question'; cs.typed = ''; cs.result = null;
+      cs.answered += 1;
+      // La 1re tentative décide de la révision espacée : juste = Bien, presque = Difficile, faux = À revoir
+      if (it.tries === 0) {
+        if (!st.states[it.id]) st.daily.newCount += 1;
+        st.states[it.id] = scheduleCard(st.states[it.id], cs.result === 'right' ? 2 : cs.result === 'almost' ? 1 : 0);
+        st.daily.reviews += 1;
+      }
+      it.tries += 1;
+      if (ok) {
+        cs.cleared += 1;
+        if (it.tries === 1) { cs.firstRight += 1; cs.xp += 1; }
+        cs.combo += 1; cs.maxCombo = Math.max(cs.maxCombo, cs.combo);
+        playCue(cs.combo >= 5 && cs.combo % 5 === 0 ? 'combo' : 'right');
+      } else {
+        cs.combo = 0;
+        playCue('wrong');
+        if (navigator.vibrate) navigator.vibrate(60);
+      }
+      cs.phase = 'feedback';
       saveState();
       renderCardsReview();
     }
-    function toggleCardDeck(id) {
-      const all = CARD_DECKS.map(d => d.id);
-      let on = Array.isArray(appState.settings.cardDecks) ? [...appState.settings.cardDecks] : [...all];
-      on = on.includes(id) ? on.filter(x => x !== id) : [...on, id];
-      if (!on.length) { showToast('Garde au moins un paquet actif.', 'error'); return; }
-      appState.settings.cardDecks = on;
+    function continueCardsSession() {
+      const cs = cardsSession;
+      if (!cs || cs.phase !== 'feedback') return;
+      const it = cs.queue.shift();
+      if (cs.result === 'wrong') {
+        // La phrase ratée revient en fin de leçon, avec un nouvel exercice
+        const retry = makeItem(it.id); retry.tries = it.tries; retry.retry = true;
+        cs.queue.push(retry);
+      }
+      cs.typed = ''; cs.result = null;
+      if (!cs.queue.length) return finishCardsSession();
+      cs.phase = 'question';
+      renderCardsReview();
+    }
+    function finishCardsSession() {
+      const cs = cardsSession;
+      const perfect = cs.firstRight === cs.total;
+      if (cs.kind === 'lesson') {
+        cs.xp += 3 + (perfect ? 2 : 0);
+        const ls = cardsLessons();
+        const k = lessonKey(cs.deck, cs.n);
+        ls[k] = { done: true, best: Math.max((ls[k] || {}).best || 0, cs.xp), count: ((ls[k] || {}).count || 0) + 1 };
+      }
+      cs.goalReached = addXp(cs.xp);
+      cs.perfect = perfect;
+      cs.phase = 'done';
       saveState();
-      renderTrainView();
+      playCue('lesson');
+      renderCardsReview();
+    }
+
+    function cardsXpBarHtml() {
+      const x = cardsXp();
+      const pct = Math.min(100, Math.round(x.today / xpGoal() * 100));
+      const streak = xpStreak();
+      return `
+        <div class="p-4 rounded-2xl bg-card border border-borderSubtle space-y-2 text-left">
+          <div class="flex items-center justify-between text-xs font-bold">
+            <span class="text-white">⚡ Objectif du jour</span>
+            <span class="${x.today >= xpGoal() ? 'text-emerald-300' : 'text-zinc-300'}">${x.today}/${xpGoal()} XP${x.today >= xpGoal() ? ' ✓' : ''}</span>
+          </div>
+          <div class="h-3 rounded-full bg-surface overflow-hidden"><div class="h-full rounded-full ${x.today >= xpGoal() ? 'bg-emerald-500' : 'bg-amber-500'} transition-all" style="width:${pct}%"></div></div>
+          <div class="text-[11px] text-zinc-400">🔥 ${streak} jour${streak > 1 ? 's' : ''} d’objectif atteint d’affilée · ${x.total} XP au total</div>
+        </div>`;
     }
 
     function cardsConfigPanelHtml() {
       const sum = cardsDueSummary();
       const st = cardsStore();
-      const on = enabledDecks().map(d => d.id);
+      const nl = nextLesson();
       return `
         <div class="space-y-5">
           <div>
             <h3 class="text-lg font-bold text-white">✍️ Phrases à trou</h3>
-            <p class="text-xs text-zinc-400 mt-1">Une phrase en anglais avec un trou : tape le mot ou l’expression qui manque. Les cartes reviennent au bon moment, comme dans Anki. ${NEW_CARDS_PER_DAY} nouvelles cartes par jour au maximum.</p>
+            <p class="text-xs text-zinc-400 mt-1">Des leçons de ${LESSON_SIZE} phrases : tu tapes le mot qui manque, ou tu remets la phrase dans l’ordre. Choisis ton unité ; ses leçons se débloquent dans l’ordre.</p>
           </div>
-          <div class="grid grid-cols-3 gap-3 text-center">
-            <div class="p-3 rounded-2xl bg-card border border-borderSubtle"><div class="text-xl font-extrabold text-white">${sum.due}</div><div class="text-[11px] text-zinc-400">à revoir</div></div>
-            <div class="p-3 rounded-2xl bg-card border border-borderSubtle"><div class="text-xl font-extrabold text-white">${sum.fresh}</div><div class="text-[11px] text-zinc-400">nouvelles</div></div>
-            <div class="p-3 rounded-2xl bg-card border border-borderSubtle"><div class="text-xl font-extrabold text-white">${sum.learned}/${sum.total}</div><div class="text-[11px] text-zinc-400">apprises</div></div>
+          ${cardsXpBarHtml()}
+          <div class="grid grid-cols-2 gap-3">
+            <button onclick="${nl ? `startLesson('${nl.deck}', ${nl.n})` : 'startCardsRevision()'}" class="py-3.5 rounded-2xl bg-indigo-500 text-white font-bold text-sm transition active:scale-[0.98]">▶ ${nl ? 'Leçon suivante' : 'Réviser'}</button>
+            <button onclick="startCardsRevision()" class="py-3.5 rounded-2xl border font-bold text-sm transition ${sum.due ? 'bg-amber-500/15 border-amber-500/40 text-amber-200' : 'bg-card border-borderSubtle text-zinc-500'}">🔁 Réviser${sum.due ? ` (${sum.due})` : ''}</button>
           </div>
-          <div>
-            <label class="block text-xs font-semibold text-zinc-300 mb-2">Paquets actifs</label>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              ${CARD_DECKS.map(d => {
-                const learned = d.cards.filter(c => st.states[c.id] && st.states[c.id].reps > 0).length;
-                const active = on.includes(d.id);
-                return `<button type="button" onclick="toggleCardDeck('${d.id}')" class="flex items-center justify-between gap-2 py-2.5 px-3 rounded-xl text-xs font-semibold border transition ${
-                  active ? 'bg-indigo-500/15 border-indigo-500/60 text-white' : 'bg-card border-borderSubtle text-zinc-500'}">
-                  <span>${d.icon} ${escapeHtml(d.name)}</span><span class="text-[11px] ${active ? 'text-indigo-200' : 'text-zinc-500'}">${learned}/${d.cards.length}</span></button>`;
-              }).join('')}
-            </div>
+          <div class="space-y-3">
+            ${CARD_DECKS.map(d => {
+              const seen = d.cards.filter(c => st.states[c.id]).length;
+              const nodes = Array.from({ length: lessonCount(d) }, (_, i) => i + 1).map(n => {
+                const done = isLessonDone(d.id, n), open = isLessonOpen(d.id, n);
+                const cls = done ? 'bg-emerald-500 text-white border-emerald-600' : open ? 'bg-indigo-500 text-white border-indigo-600 shadow-lg shadow-indigo-500/30' : 'bg-surface text-zinc-500 border-borderSubtle';
+                return `<button type="button" ${open ? `onclick="startLesson('${d.id}', ${n})"` : 'disabled'} class="flex flex-col items-center gap-1">
+                  <span class="w-14 h-14 rounded-full border-4 flex items-center justify-center text-lg font-extrabold ${cls}">${done ? '✓' : open ? '▶' : '🔒'}</span>
+                  <span class="text-[11px] font-semibold ${open ? 'text-zinc-300' : 'text-zinc-500'}">Leçon ${n}</span></button>`;
+              }).join('');
+              return `
+                <div class="p-4 rounded-2xl bg-card border border-borderSubtle">
+                  <div class="flex items-center justify-between gap-2 mb-3">
+                    <div class="text-sm font-bold text-white">${d.icon} ${escapeHtml(d.name)}</div>
+                    <div class="text-[11px] text-zinc-400">${seen}/${d.cards.length} phrases</div>
+                  </div>
+                  <div class="flex items-center justify-around">${nodes}</div>
+                </div>`;
+            }).join('')}
           </div>
-          <button onclick="launchConfiguredSession()" class="w-full py-3.5 rounded-2xl bg-indigo-500 text-white font-bold text-sm transition active:scale-[0.98]">${sum.due + sum.fresh ? `Réviser (${sum.due + sum.fresh})` : 'Rien à revoir aujourd’hui'}</button>
-          ${st.daily.reviews ? `<p class="text-[11px] text-zinc-500 text-center">Aujourd’hui : ${st.daily.reviews} réponse${st.daily.reviews > 1 ? 's' : ''}.</p>` : ''}
+          <div class="flex items-center justify-between gap-3 p-3 rounded-2xl bg-card border border-borderSubtle">
+            <span class="text-xs text-zinc-300">Objectif d’XP par jour</span>
+            <div class="flex gap-1.5">${[10, 20, 30, 50].map(g => `<button type="button" onclick="appState.settings.xpGoal=${g}; saveState(); renderSessionConfigPanel();" class="px-2.5 py-1 rounded-lg text-xs font-bold border ${xpGoal() === g ? 'bg-indigo-500/15 border-indigo-500/60 text-white' : 'bg-surface border-borderSubtle text-zinc-400'}">${g}</button>`).join('')}</div>
+          </div>
         </div>`;
     }
 
@@ -3402,80 +3574,98 @@
       const box = document.getElementById('cardsReview');
       if (!box) return;
       const cs = cardsSession;
-      const header = (extra = '') => `
-        <div class="flex items-center justify-between gap-3">
-          <button onclick="cardsSession=null; switchView('train')" class="text-xs font-semibold text-zinc-400 hover:text-white">✕ Terminer</button>
-          <span class="text-xs font-semibold text-zinc-400">${extra}</span>
-        </div>`;
-      if (!cs || !cs.queue.length) {
-        const s = cs || { done: 0, right: 0, again: 0 };
-        const sum = cardsDueSummary();
-        box.innerHTML = `${header()}
-          <div class="glass-panel rounded-3xl p-8 text-center space-y-3 mt-4">
-            <div class="text-4xl">🎉</div>
-            <h3 class="text-xl font-extrabold text-white">${s.done ? 'Révision terminée' : 'Rien à revoir pour l’instant'}</h3>
-            <p class="text-sm text-zinc-400">${s.done ? `${s.done} réponse${s.done > 1 ? 's' : ''} · ${s.right} juste${s.right > 1 ? 's' : ''} du premier coup · ${s.again} à revoir.` : 'Reviens demain pour de nouvelles cartes.'}</p>
-            <p class="text-xs text-zinc-500">${sum.learned}/${sum.total} cartes apprises.</p>
-            <button onclick="cardsSession=null; switchView('home')" class="mt-2 px-5 py-3 rounded-2xl bg-indigo-500 text-white font-bold text-sm">Retour à l’accueil</button>
+      if (!cs) { box.innerHTML = ''; return; }
+      if (cs.phase === 'done') {
+        const acc = Math.round(cs.firstRight / cs.total * 100);
+        const deck = CARD_DECKS.find(d => d.id === cs.deck);
+        box.innerHTML = `
+          <div class="glass-panel rounded-3xl p-8 text-center space-y-4 mt-6">
+            <div class="text-5xl">${cs.perfect ? '🏆' : '🎉'}</div>
+            <h3 class="text-2xl font-extrabold text-white">${cs.kind === 'lesson' ? (cs.perfect ? 'Leçon parfaite !' : 'Leçon terminée !') : 'Révision terminée !'}</h3>
+            ${deck ? `<p class="text-sm text-zinc-400">${deck.icon} ${escapeHtml(deck.name)} · Leçon ${cs.n}</p>` : ''}
+            <div class="grid grid-cols-3 gap-3">
+              <div class="p-3 rounded-2xl bg-amber-500/15 border border-amber-500/40"><div class="text-xl font-extrabold text-amber-200">+${cs.xp}</div><div class="text-[11px] text-amber-200">XP</div></div>
+              <div class="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-500/40"><div class="text-xl font-extrabold text-emerald-200">${acc}%</div><div class="text-[11px] text-emerald-200">du 1er coup</div></div>
+              <div class="p-3 rounded-2xl bg-sky-500/15 border border-sky-500/40"><div class="text-xl font-extrabold text-sky-200">${cs.maxCombo}</div><div class="text-[11px] text-sky-200">combo max</div></div>
+            </div>
+            ${cs.goalReached ? `<p class="text-sm font-bold text-emerald-300">🔥 Objectif du jour atteint ! Série : ${xpStreak()} jour${xpStreak() > 1 ? 's' : ''}</p>` : ''}
+            ${cardsXpBarHtml()}
+            <button onclick="cardsSession=null; showCardsPath()" class="w-full py-3.5 rounded-2xl bg-indigo-500 text-white font-bold text-sm">Continuer</button>
           </div>`;
         return;
       }
-      const card = CARDS_BY_ID[cs.queue[0]];
+      const it = cs.queue[0];
+      const card = CARDS_BY_ID[it.id];
       const deck = CARD_DECKS.find(d => d.id === card.deck);
-      const isNew = !cardsStore().states[card.id];
-      const cz = clozeOf(card);
-      const words = card.target.trim().split(/\s+/).length;
-      const left = `${cs.queue.length} restante${cs.queue.length > 1 ? 's' : ''}`;
-      const sentence = (filled) => `${escapeHtml(cz.before)}${filled}${escapeHtml(cz.after)}`;
-      if (cs.phase === 'question') {
-        box.innerHTML = `${header(left)}
-          <div class="glass-panel rounded-3xl p-6 space-y-5 mt-4">
-            <div class="flex items-center justify-between text-[11px] font-semibold text-zinc-400">
-              <span>${deck.icon} ${escapeHtml(deck.name)}</span>${isNew ? '<span class="px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-200">Nouvelle</span>' : ''}
-            </div>
-            <p class="text-xl font-semibold text-white leading-relaxed">${sentence(`<span class="inline-block min-w-[4rem] border-b-2 border-indigo-400 text-indigo-300 text-center">&nbsp;___&nbsp;</span>`)}</p>
-            <p class="text-sm text-zinc-400 italic">${escapeHtml(card.fr)}</p>
-            <p class="text-[11px] text-zinc-500">${words} mot${words > 1 ? 's' : ''} attendu${words > 1 ? 's' : ''}</p>
-            <div>
-              <input id="cardAnswerInput" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Tape ta réponse"
-                class="w-full px-4 py-3 rounded-2xl bg-card border border-borderSubtle text-white text-base focus:outline-none focus:border-indigo-500"
-                onkeydown="if(event.key==='Enter'){event.preventDefault(); event.stopPropagation(); submitCardAnswer();}" oninput="document.getElementById('cardAnswerError').classList.add('hidden')" />
-              <p id="cardAnswerError" class="hidden text-xs text-rose-300 mt-1.5">Tape une réponse d’abord, ou touche « Je ne sais pas ».</p>
-            </div>
-            <div class="grid grid-cols-2 gap-3">
-              <button onclick="submitCardAnswer(true)" class="py-3 rounded-2xl bg-card border border-borderSubtle text-zinc-300 font-semibold text-sm">Je ne sais pas</button>
-              <button onclick="submitCardAnswer()" class="py-3 rounded-2xl bg-indigo-500 text-white font-bold text-sm">Valider</button>
-            </div>
-          </div>`;
-        const inp = document.getElementById('cardAnswerInput');
-        if (inp) setTimeout(() => inp.focus(), 50);
-        return;
-      }
-      const verdict = {
-        right: ['✅ Correct', 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200', 2],
-        almost: ['🟡 Presque : attention à l’orthographe', 'bg-amber-500/15 border-amber-500/40 text-amber-200', 1],
-        wrong: [cs.typed ? '❌ Pas tout à fait' : '👀 La réponse', 'bg-rose-500/15 border-rose-500/40 text-rose-200', 0]
-      }[cs.result];
-      const prev = cardsStore().states[card.id];
-      box.innerHTML = `${header(left)}
-        <div class="glass-panel rounded-3xl p-6 space-y-4 mt-4">
-          <div class="px-4 py-2.5 rounded-2xl border text-sm font-bold ${verdict[1]}">${verdict[0]}${cs.typed && cs.result !== 'right' ? `<div class="text-xs font-normal mt-0.5">Ta réponse : « ${escapeHtml(cs.typed)} »</div>` : ''}</div>
-          <p class="text-xl font-semibold text-white leading-relaxed">${sentence(`<strong class="text-indigo-300">${escapeHtml(card.target)}</strong>`)}</p>
-          <p class="text-sm text-zinc-400 italic">${escapeHtml(card.fr)}</p>
-          ${card.alts && card.alts.length ? `<p class="text-[11px] text-zinc-500">Accepté aussi : ${card.alts.map(escapeHtml).join(', ')}</p>` : ''}
-          <div class="p-3.5 rounded-2xl bg-card border border-borderSubtle text-sm text-zinc-300 leading-relaxed">💡 ${escapeHtml(card.note)}</div>
-          <div>
-            <p class="text-[11px] text-zinc-500 mb-2">Quand revoir cette carte ?</p>
-            <div class="grid grid-cols-4 gap-2">
-              ${CARD_GRADES.map(g => {
-                const next = scheduleCard(prev, g.id);
-                const ring = g.id === verdict[2] ? ' ring-2 ring-offset-0 ring-indigo-400' : '';
-                return `<button onclick="gradeCard(${g.id})" class="py-2.5 rounded-xl border text-xs font-bold ${g.cls}${ring}">${g.label}<div class="text-[10px] font-normal opacity-80">${g.id === 0 ? 'tout de suite' : intervalLabel(next.interval)}</div></button>`;
-              }).join('')}
-            </div>
-          </div>
+      const pct = Math.round(cs.cleared / cs.total * 100);
+      const isReview = cs.kind === 'lesson' && card.deck !== cs.deck;
+      const top = `
+        <div class="flex items-center gap-3">
+          <button onclick="quitCardsSession()" class="text-zinc-400 hover:text-white text-xl leading-none px-1" aria-label="Quitter">✕</button>
+          <div class="flex-1 h-3.5 rounded-full bg-surface overflow-hidden"><div class="h-full rounded-full bg-emerald-500 transition-all duration-500" style="width:${pct}%"></div></div>
+          <span class="text-xs font-extrabold ${cs.combo >= 3 ? 'text-amber-300' : 'text-zinc-500'} w-12 text-right">${cs.combo >= 3 ? `🔥${cs.combo}` : ''}</span>
         </div>`;
+      const cz = clozeOf(card);
+      const sentence = (filled) => `${escapeHtml(cz.before)}${filled}${escapeHtml(cz.after)}`;
+      const tag = `<div class="flex items-center justify-between text-[11px] font-semibold text-zinc-400">
+          <span>${deck.icon} ${escapeHtml(deck.name)}</span>${it.retry ? '<span class="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-200">Nouvel essai</span>' : isReview ? '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-200">Révision</span>' : ''}</div>`;
+      let body;
+      if (it.kind === 'order') {
+        const tile = (x, k, fn) => `<button type="button" ${cs.phase === 'question' ? `onclick="${fn}(${k})"` : 'disabled'} class="px-3 py-2 rounded-xl bg-card border-2 border-b-4 border-borderSubtle text-white text-base font-semibold active:translate-y-0.5">${escapeHtml(x.t)}</button>`;
+        body = `
+          ${tag}
+          <h3 class="text-lg font-extrabold text-white">Remets la phrase dans l’ordre</h3>
+          <p class="text-base text-zinc-300">💬 ${escapeHtml(card.fr)}</p>
+          <div class="min-h-[6.5rem] py-3 border-y-2 border-borderSubtle flex flex-wrap gap-2 content-start">${it.picked.map((x, k) => tile(x, k, 'unpickOrderTile')).join('')}</div>
+          <div class="flex flex-wrap gap-2 justify-center min-h-[3rem]">${it.bank.map((x, k) => tile(x, k, 'pickOrderTile')).join('')}</div>`;
+      } else {
+        const words = card.target.trim().split(/\s+/).length;
+        body = `
+          ${tag}
+          <h3 class="text-lg font-extrabold text-white">Complète la phrase</h3>
+          <p class="text-xl font-semibold text-white leading-relaxed">${sentence(cs.phase === 'question'
+            ? `<span class="inline-block min-w-[4rem] border-b-2 border-indigo-400 text-indigo-300 text-center">&nbsp;___&nbsp;</span>`
+            : `<strong class="${cs.result === 'wrong' ? 'text-rose-300' : 'text-emerald-300'}">${escapeHtml(card.target)}</strong>`)}</p>
+          <p class="text-sm text-zinc-400 italic">${escapeHtml(card.fr)}</p>
+          <p class="text-[11px] text-zinc-500">${words} mot${words > 1 ? 's' : ''} attendu${words > 1 ? 's' : ''}</p>
+          ${cs.phase === 'question' ? `
+          <div>
+            <input id="cardAnswerInput" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Tape ta réponse"
+              class="w-full px-4 py-3 rounded-2xl bg-card border-2 border-borderSubtle text-white text-base focus:outline-none focus:border-indigo-500"
+              onkeydown="if(event.key==='Enter'){event.preventDefault(); event.stopPropagation(); submitCardAnswer();}" oninput="document.getElementById('cardAnswerError').classList.add('hidden')" />
+            <p id="cardAnswerError" class="hidden text-xs text-rose-300 mt-1.5">Tape une réponse d’abord, ou touche « Je ne sais pas ».</p>
+          </div>` : ''}`;
+      }
+      let footer;
+      if (cs.phase === 'question') {
+        const canCheck = it.kind === 'type' || it.picked.length;
+        footer = `
+          <div class="grid grid-cols-[auto_1fr] gap-3 pt-2">
+            <button onclick="submitCardAnswer(true)" class="px-4 py-3.5 rounded-2xl bg-card border-2 border-borderSubtle text-zinc-300 font-bold text-sm">Je ne sais pas</button>
+            <button onclick="submitCardAnswer()" class="py-3.5 rounded-2xl font-extrabold text-sm border-b-4 ${canCheck ? 'bg-emerald-500 border-emerald-700 text-white' : 'bg-surface border-borderSubtle text-zinc-500'}">Vérifier</button>
+          </div>`;
+      } else {
+        const good = cs.result !== 'wrong';
+        const head = cs.result === 'right' ? (cs.combo >= 3 ? `Excellent ! 🔥 Combo x${cs.combo}` : ['Bravo !', 'Super !', 'Parfait !', 'Bien joué !'][cs.answered % 4])
+          : cs.result === 'almost' ? 'Presque ! Attention à l’orthographe' : 'Pas tout à fait…';
+        footer = `
+          <div class="rounded-3xl p-5 space-y-3 border-2 ${good ? 'bg-emerald-500/15 border-emerald-500/40' : 'bg-rose-500/15 border-rose-500/40'}">
+            <div class="text-lg font-extrabold ${good ? 'text-emerald-200' : 'text-rose-200'}">${good ? '✅' : '❌'} ${head}</div>
+            ${cs.result !== 'right' || it.kind === 'order' ? `<div class="text-sm ${good ? 'text-emerald-100' : 'text-rose-100'}"><span class="font-bold">${it.kind === 'order' ? 'La phrase' : 'Bonne réponse'} :</span> ${escapeHtml(it.kind === 'order' ? card.en : card.target)}</div>` : ''}
+            ${cs.typed && cs.result !== 'right' ? `<div class="text-xs ${good ? 'text-emerald-100' : 'text-rose-100'}">Ta réponse : « ${escapeHtml(cs.typed)} »</div>` : ''}
+            <div class="text-sm text-zinc-300 leading-relaxed">💡 ${escapeHtml(card.note)}</div>
+            <button onclick="continueCardsSession()" class="w-full py-3.5 rounded-2xl font-extrabold text-sm border-b-4 text-white ${good ? 'bg-emerald-500 border-emerald-700' : 'bg-rose-500 border-rose-700'}">Continuer</button>
+          </div>`;
+      }
+      box.innerHTML = `
+        <div class="space-y-6 pt-2">
+          ${top}
+          <div class="space-y-4">${body}</div>
+          ${footer}
+        </div>`;
+      if (cs.phase === 'question' && it.kind === 'type') { const inp = document.getElementById('cardAnswerInput'); if (inp) setTimeout(() => inp.focus(), 50); }
     }
+
     document.addEventListener('keydown', (e) => {
       if (vocabSession && !document.getElementById('view-vocab').classList.contains('hidden')) {
         if (e.target && e.target.tagName === 'INPUT') return;
@@ -3487,11 +3677,10 @@
         }
         return;
       }
-      if (!cardsSession || cardsSession.phase !== 'answer') return;
-      if (document.getElementById('view-cards').classList.contains('hidden')) return;
-      const n = ['1', '2', '3', '4'].indexOf(e.key);
-      if (n >= 0) gradeCard(n);
-      else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); gradeCard({ right: 2, almost: 1, wrong: 0 }[cardsSession.result]); }
+      if (!cardsSession || document.getElementById('view-cards').classList.contains('hidden')) return;
+      if (e.target && e.target.tagName === 'INPUT') return;
+      if (cardsSession.phase === 'feedback' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); continueCardsSession(); }
+      else if (cardsSession.phase === 'question' && e.key === 'Enter') { e.preventDefault(); submitCardAnswer(); }
     });
 
     /* =========================================================================
@@ -3921,7 +4110,7 @@
     /* Accueil : un bouton pour relancer la dernière séance (mode, durée, langue) */
     const SHADOW_MODE_LABELS = { phrase: 'Phrase par phrase', simultane: 'Simultané', prompteur: 'Téléprompteur', roleplay: 'Jeu de rôle' };
     function lastSessionLabel(lc) {
-      if (lc.mode === 'cards') { const d = cardsDueSummary(); return `Phrases à trou · ${d.due + d.fresh} à faire aujourd'hui`; }
+      if (lc.mode === 'cards') { const d = cardsDueSummary(); return `Phrases à trou · ${d.xp}/${d.goal} XP aujourd'hui`; }
       if (lc.mode === 'vocab') { const d = vocabSummary(); return `Cartes · ${d.due + d.fresh} à faire aujourd'hui`; }
       const meta = MODES_META[lc.mode] || MODES_META.shadowing;
       const t = lc.speakTime >= 60 ? `${Math.round(lc.speakTime / 6) / 10} min`.replace('.', ',') : `${lc.speakTime} s`;
@@ -3959,9 +4148,8 @@
       const cb = document.getElementById('homeCardsBtn');
       if (cb) {
         const d = cardsDueSummary();
-        const n = d.due + d.fresh;
-        cb.classList.toggle('hidden', !n || (lc && lc.mode === 'cards'));
-        cb.textContent = `✍️ Phrases à trou · ${n} à faire aujourd'hui`;
+        cb.classList.toggle('hidden', d.xp >= d.goal || (lc && lc.mode === 'cards'));
+        cb.textContent = `✍️ Phrases à trou · ${d.xp}/${d.goal} XP aujourd'hui`;
       }
       const vb = document.getElementById('homeVocabBtn');
       if (vb) {
@@ -4038,7 +4226,7 @@
               <span class="text-xl">✍️</span>
               <div>
                 <div class="font-bold text-sm text-white">Phrases à trou</div>
-                <div class="text-[11px] text-zinc-400 line-clamp-1">${due.due + due.fresh ? `${due.due + due.fresh} à faire aujourd'hui` : 'Le mot qui manque, en anglais'}</div>
+                <div class="text-[11px] text-zinc-400 line-clamp-1">⚡ ${due.xp}/${due.goal} XP${due.due ? ` · ${due.due} à revoir` : ''}</div>
               </div>
             </div>
           </button>`;
@@ -4345,7 +4533,11 @@
         start: [[880, 0.12], [1175, 0.16]],
         warning: [[988, 0.1]],
         tick: [[660, 0.06]],
-        end: [[784, 0.14], [523, 0.28]]
+        end: [[784, 0.14], [523, 0.28]],
+        right: [[784, 0.07], [1047, 0.14]],
+        wrong: [[311, 0.12], [233, 0.22]],
+        combo: [[1047, 0.06], [1319, 0.06], [1568, 0.14]],
+        lesson: [[523, 0.1], [659, 0.1], [784, 0.1], [1047, 0.3]]
       };
       const notes = patterns[type];
       if (!notes) return;
@@ -7894,7 +8086,7 @@ Règles :
             customTopics: Array.isArray(parsed.customTopics) ? parsed.customTopics : [],
             completedTrailSteps: Array.isArray(parsed.completedTrailSteps) ? parsed.completedTrailSteps : [],
             history: Array.isArray(parsed.history) ? parsed.history : [],
-            activeVersionId: parsed.activeVersionId || 'ver-v1-13',
+            activeVersionId: parsed.activeVersionId || 'ver-v1-14',
             topicSeen: parsed.topicSeen && typeof parsed.topicSeen === 'object' ? parsed.topicSeen : {},
             versions: Array.isArray(parsed.versions) && parsed.versions.length ? parsed.versions : buildBuiltinVersions()
           };
@@ -7928,7 +8120,7 @@ Règles :
 
       appState = JSON.parse(JSON.stringify(defaultState));
       appState.versions = buildBuiltinVersions();
-      appState.activeVersionId = 'ver-v1-13';
+      appState.activeVersionId = 'ver-v1-14';
       saveState();
       resetConfirmArmed = false;
       btn.textContent = "Réinitialiser";

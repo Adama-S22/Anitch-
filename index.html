@@ -2821,7 +2821,7 @@
 
     const V112_CHANGELOG = [
       'Nouveau mode « Cartes » : flashcards à trou en anglais, réponse tapée, correction tolérante (contractions, 1 faute de frappe)',
-      'Répétition espacée façon Anki (SM-2) : À revoir, Difficile, Bien, Facile ; 8 nouvelles cartes par jour',
+      'Répétition espacée façon Anki (SM-2) ; 8 nouvelles cartes par jour',
       '8 paquets de 10 cartes : phrasal verbs, faux amis, modaux, expressions du quotidien, mots de liaison, small talk, anglais des séries, prépositions pièges',
       'Raccourci « Cartes à faire aujourd’hui » sur l’accueil'
     ];
@@ -3246,10 +3246,10 @@
     CARD_DECKS.forEach(d => d.cards.forEach(c => { CARDS_BY_ID[c.id] = { ...c, deck: d.id }; }));
     const NEW_CARDS_PER_DAY = 8;
     const CARD_GRADES = [
-      { id: 0, label: 'À revoir', cls: 'bg-rose-500/15 border-rose-500/40 text-rose-200' },
-      { id: 1, label: 'Difficile', cls: 'bg-amber-500/15 border-amber-500/40 text-amber-200' },
-      { id: 2, label: 'Bien', cls: 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200' },
-      { id: 3, label: 'Facile', cls: 'bg-sky-500/15 border-sky-500/40 text-sky-200' }
+      { id: 0, label: 'Faux', cls: 'bg-rose-500/15 border-rose-500/40 text-rose-200' },
+      { id: 1, label: 'Presque juste', cls: 'bg-amber-500/15 border-amber-500/40 text-amber-200' },
+      { id: 2, label: 'Juste', cls: 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200' },
+      { id: 3, label: 'Trop facile', cls: 'bg-sky-500/15 border-sky-500/40 text-sky-200' }
     ];
 
     function localDay(offset = 0) {
@@ -3262,7 +3262,7 @@
       if (appState.cards.daily.date !== today) appState.cards.daily = { date: today, newCount: 0, reviews: 0 };
       return appState.cards;
     }
-    // SM-2 : 0 À revoir, 1 Difficile, 2 Bien, 3 Facile
+    // SM-2 : 0 Faux, 1 Presque juste, 2 Juste, 3 Trop facile
     function scheduleCard(prev, grade) {
       const s = { reps: 0, ef: 2.5, interval: 0, lapses: 0, ...(prev || {}) };
       if (grade === 0) return { ...s, reps: 0, interval: 0, lapses: s.lapses + (s.reps > 0 ? 1 : 0), ef: Math.max(1.3, s.ef - 0.2), due: localDay(0) };
@@ -3461,7 +3461,7 @@
       const ok = cs.result !== 'wrong';
       const st = cardsStore();
       cs.answered += 1;
-      // La 1re tentative décide de la révision espacée : juste = Bien, presque = Difficile, faux = À revoir
+      // La 1re tentative décide de la révision espacée : juste, presque juste ou faux
       if (it.tries === 0) {
         if (!st.states[it.id]) st.daily.newCount += 1;
         st.states[it.id] = scheduleCard(st.states[it.id], cs.result === 'right' ? 2 : cs.result === 'almost' ? 1 : 0);
@@ -3894,7 +3894,7 @@
           </div>` : ''}
           ${w.note ? `<p class="text-sm text-zinc-300">💡 ${escapeHtml(w.note)}</p>` : ''}
           <div>
-            <p class="text-[11px] text-zinc-500 mb-2">Quand revoir cette carte ?</p>
+            <p class="text-[11px] text-zinc-500 mb-2">Ta réponse était…</p>
             <div class="grid grid-cols-4 gap-2">
               ${CARD_GRADES.map(g => {
                 const next = scheduleCard(prev, g.id);

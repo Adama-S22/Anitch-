@@ -7894,7 +7894,7 @@ Règles :
             customTopics: Array.isArray(parsed.customTopics) ? parsed.customTopics : [],
             completedTrailSteps: Array.isArray(parsed.completedTrailSteps) ? parsed.completedTrailSteps : [],
             history: Array.isArray(parsed.history) ? parsed.history : [],
-            activeVersionId: parsed.activeVersionId || 'ver-v1-12',
+            activeVersionId: parsed.activeVersionId || 'ver-v1-13',
             topicSeen: parsed.topicSeen && typeof parsed.topicSeen === 'object' ? parsed.topicSeen : {},
             versions: Array.isArray(parsed.versions) && parsed.versions.length ? parsed.versions : buildBuiltinVersions()
           };
@@ -7928,7 +7928,7 @@ Règles :
 
       appState = JSON.parse(JSON.stringify(defaultState));
       appState.versions = buildBuiltinVersions();
-      appState.activeVersionId = 'ver-v1-12';
+      appState.activeVersionId = 'ver-v1-13';
       saveState();
       resetConfirmArmed = false;
       btn.textContent = "Réinitialiser";

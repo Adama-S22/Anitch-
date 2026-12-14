@@ -3321,14 +3321,29 @@
     }
 
     /* ----- Phrases à trou : leçons façon Duolingo -----
-       Chaque paquet = une unité de 2 leçons (10 phrases). Exercices au hasard : taper le mot ou remettre la phrase dans l'ordre.
-       Jusqu'à 3 phrases à revoir s'ajoutent à chaque leçon ; le bouton « Réviser » donne le reste. XP, combo, objectif du jour. */
-    const LESSON_SIZE = 10;
-    const LESSON_REVIEWS = 3;
+       Chaque paquet = une unité de 4 leçons (5 phrases). Exercices au hasard : taper le mot ou remettre la phrase dans l'ordre.
+       Jusqu'à 2 phrases à revoir s'ajoutent à chaque leçon ; le bouton « Réviser » donne le reste. XP, combo, objectif du jour. */
+    const LESSON_SIZE = 5;
+    const LESSON_REVIEWS = 2;
     const XP_GOAL_DEFAULT = 30;
     function lessonCount(deck) { return Math.ceil(deck.cards.length / LESSON_SIZE); }
     function lessonKey(deckId, n) { return `${deckId}:${n}`; }
-    function cardsLessons() { const st = cardsStore(); if (!st.lessons) st.lessons = {}; return st.lessons; }
+    function cardsLessons() {
+      const st = cardsStore();
+      if (!st.lessons) st.lessons = {};
+      // Passage des leçons de 10 à 5 phrases : une ancienne leçon faite valide les 2 nouvelles qui la couvrent
+      if (st.lessonSize !== LESSON_SIZE) {
+        const old = st.lessons, size = st.lessonSize || 10, migrated = {};
+        Object.entries(old).forEach(([k, val]) => {
+          const [deck, n] = k.split(':');
+          if (!val || !val.done) return;
+          const from = (Number(n) - 1) * size, to = Number(n) * size;
+          for (let i = Math.floor(from / LESSON_SIZE) + 1; i <= Math.ceil(to / LESSON_SIZE); i++) migrated[`${deck}:${i}`] = { done: true, best: 0, count: 1 };
+        });
+        st.lessons = migrated; st.lessonSize = LESSON_SIZE;
+      }
+      return st.lessons;
+    }
     function isLessonDone(deckId, n) { return !!(cardsLessons()[lessonKey(deckId, n)] || {}).done; }
     function isLessonOpen(deckId, n) { return n === 1 || isLessonDone(deckId, n - 1); }
     function nextLesson() {
@@ -3399,7 +3414,7 @@
       const ids = deck.cards.slice((n - 1) * LESSON_SIZE, n * LESSON_SIZE).map(c => c.id);
       const reviews = dueCardIds(ids).slice(0, LESSON_REVIEWS);
       const order = shuffled(ids);
-      reviews.forEach((id, k) => order.splice(Math.min(order.length, 3 + k * 4), 0, id));
+      reviews.forEach((id, k) => order.splice(Math.min(order.length, 2 + k * 2), 0, id));
       openCardsSession({ kind: 'lesson', deck: deckId, n, items: order.map(makeItem) });
     }
     function startCardsRevision() {
@@ -3500,7 +3515,7 @@
       const cs = cardsSession;
       const perfect = cs.firstRight === cs.total;
       if (cs.kind === 'lesson') {
-        cs.xp += 3 + (perfect ? 2 : 0);
+        cs.xp += 2 + (perfect ? 1 : 0);
         const ls = cardsLessons();
         const k = lessonKey(cs.deck, cs.n);
         ls[k] = { done: true, best: Math.max((ls[k] || {}).best || 0, cs.xp), count: ((ls[k] || {}).count || 0) + 1 };
@@ -3559,7 +3574,7 @@
                     <div class="text-sm font-bold text-white">${d.icon} ${escapeHtml(d.name)}</div>
                     <div class="text-[11px] text-zinc-400">${seen}/${d.cards.length} phrases</div>
                   </div>
-                  <div class="flex items-center justify-around">${nodes}</div>
+                  <div class="grid grid-cols-4 gap-1 justify-items-center">${nodes}</div>
                 </div>`;
             }).join('')}
           </div>
@@ -3692,7 +3707,7 @@
       id: t.id, name: t.name, icon: t.icon, builtin: true,
       words: t.words.map(w => ({ ...w, id: `${t.id}:${w.id}`, theme: t.id }))
     }));
-    const NEW_WORDS_PER_DAY = 10;
+    const NEW_WORDS_PER_SESSION = 10; // nouveaux mots par séance, sans limite de séances par jour
 
     function vocabStore() {
       if (!appState.vocab || !appState.vocab.states) appState.vocab = { themes: [], words: [], states: {}, daily: { date: '', newCount: 0, reviews: 0 } };
@@ -3720,7 +3735,7 @@
     }
     function vocabAnswerMode() { return appState.settings.vocabAnswer === 'type' ? 'type' : 'flip'; }
 
-    // Cartes disponibles aujourd'hui : à revoir, cartes inverses prêtes, puis nouveaux mots (10 par jour)
+    // Cartes d'une séance : à revoir, cartes inverses prêtes, puis 10 nouveaux mots (autant de séances que tu veux)
     function vocabQueue() {
       const v = vocabStore();
       const today = localDay();
@@ -3733,11 +3748,12 @@
           if (st && st.due <= today) due.push(`${w.id}>${dir}`);
         });
         const fwd = v.states[`${w.id}>fr`];
-        if (fwd && !v.states[`${w.id}>en`] && fwd.intro && fwd.intro < today) reverse.push(`${w.id}>en`);
+        // La carte inverse arrive à la séance suivante (jamais dans la même que sa carte sœur)
+        if (fwd && !v.states[`${w.id}>en`] && fwd.intro && (fwd.intro < today || (fwd.introSession && fwd.introSession !== currentVocabSessionId))) reverse.push(`${w.id}>en`);
       });
       due.sort((a, b) => v.states[a].due.localeCompare(v.states[b].due));
       const pools = themes.map(t => t.words.filter(w => !v.states[`${w.id}>fr`]).map(w => `${w.id}>fr`));
-      const quota = Math.max(0, NEW_WORDS_PER_DAY - v.daily.newCount);
+      const quota = NEW_WORDS_PER_SESSION;
       const fresh = [];
       for (let i = 0; fresh.length < quota && pools.some(p => i < p.length); i++) {
         pools.forEach(p => { if (i < p.length && fresh.length < quota) fresh.push(p[i]); });
@@ -3771,10 +3787,21 @@
     }
 
     let vocabSession = null;
+    let currentVocabSessionId = '';
     function startVocabReview() {
+      currentVocabSessionId = '';
       const q = vocabQueue();
-      // Les cartes inverses et nouvelles se mélangent aux révisions, sans jamais suivre leur carte sœur
-      vocabSession = { queue: [...q.due, ...q.reverse, ...q.fresh], done: 0, right: 0, again: 0, phase: 'question', typed: '', result: null };
+      currentVocabSessionId = 's' + Date.now().toString(36);
+      let queue = [...q.due, ...q.reverse, ...q.fresh];
+      let practice = false;
+      if (!queue.length) {
+        // Plus rien à revoir ni à découvrir : entraînement libre sur les mots déjà vus (sans toucher au planning)
+        const v = vocabStore();
+        const seen = Object.keys(v.states).filter(k => { const w = vocabWordById(k.split('>')[0]); return w && isVocabThemeOn(w.theme); });
+        queue = shuffled(seen).slice(0, 15);
+        practice = true;
+      }
+      vocabSession = { queue, practice, done: 0, right: 0, again: 0, phase: 'question', typed: '', result: null };
       document.querySelectorAll('.view-section').forEach(sec => sec.classList.add('hidden'));
       document.getElementById('view-vocab').classList.remove('hidden');
       window.scrollTo(0, 0);
@@ -3804,8 +3831,10 @@
       const v = vocabStore();
       const key = vs.queue.shift();
       const prev = v.states[key];
-      if (!prev && key.endsWith('>fr')) v.daily.newCount += 1;
-      v.states[key] = { ...scheduleCard(prev, grade), intro: (prev && prev.intro) || localDay() };
+      if (!vs.practice) {
+        if (!prev && key.endsWith('>fr')) v.daily.newCount += 1;
+        v.states[key] = { ...scheduleCard(prev, grade), intro: (prev && prev.intro) || localDay(), introSession: (prev && prev.introSession) || currentVocabSessionId };
+      }
       v.daily.reviews += 1;
       vs.done += 1;
       if (grade === 0) { vs.again += 1; vs.queue.splice(Math.min(vs.queue.length, 3), 0, key); }
@@ -3830,10 +3859,13 @@
         box.innerHTML = `${header()}
           <div class="glass-panel rounded-3xl p-8 text-center space-y-3 mt-4">
             <div class="text-4xl">🎉</div>
-            <h3 class="text-xl font-extrabold text-white">${s.done ? 'Révision terminée' : 'Rien à revoir pour l’instant'}</h3>
-            <p class="text-sm text-zinc-400">${s.done ? `${s.done} réponse${s.done > 1 ? 's' : ''} · ${s.right} juste${s.right > 1 ? 's' : ''} du premier coup · ${s.again} à revoir.` : 'Reviens demain, ou ajoute des mots dans un thème.'}</p>
-            <p class="text-xs text-zinc-500">${sum.learned}/${sum.total} mots appris.</p>
-            <button onclick="vocabSession=null; switchView('home')" class="mt-2 px-5 py-3 rounded-2xl bg-indigo-500 text-white font-bold text-sm">Retour à l’accueil</button>
+            <h3 class="text-xl font-extrabold text-white">${s.done ? (s.practice ? 'Entraînement terminé' : 'Séance terminée') : 'Aucun mot vu pour l’instant'}</h3>
+            <p class="text-sm text-zinc-400">${s.done ? `${s.done} réponse${s.done > 1 ? 's' : ''} · ${s.right} juste${s.right > 1 ? 's' : ''} du premier coup · ${s.again} fausse${s.again > 1 ? 's' : ''}.` : 'Active un thème qui contient des mots.'}</p>
+            <p class="text-xs text-zinc-500">${sum.learned}/${sum.total} mots appris${sum.due + sum.fresh ? ` · ${sum.due + sum.fresh} carte${sum.due + sum.fresh > 1 ? 's' : ''} prête${sum.due + sum.fresh > 1 ? 's' : ''} pour la suite` : ''}.</p>
+            <div class="grid grid-cols-2 gap-3 pt-2">
+              <button onclick="vocabSession=null; switchView('home')" class="py-3 rounded-2xl bg-card border border-borderSubtle text-zinc-300 font-bold text-sm">Accueil</button>
+              <button onclick="startVocabReview()" class="py-3 rounded-2xl bg-indigo-500 text-white font-bold text-sm">${sum.due + sum.fresh ? 'Nouvelle séance' : 'Entraînement libre'}</button>
+            </div>
           </div>`;
         return;
       }
@@ -3841,7 +3873,7 @@
       const w = vocabWordById(wid);
       if (!w) { vs.queue.shift(); return renderVocabReview(); }
       const theme = vocabThemes().find(t => t.id === w.theme) || { icon: '📁', name: '' };
-      const isNew = !vocabStore().states[vs.queue[0]];
+      const isNew = !vs.practice && !vocabStore().states[vs.queue[0]];
       const left = `${vs.queue.length} restante${vs.queue.length > 1 ? 's' : ''}`;
       const prompt = dir === 'fr' ? w.en : (w.fr || []).join(', ');
       const answer = dir === 'fr' ? (w.fr || []).join(', ') : w.en;
@@ -3991,7 +4023,7 @@
         <div class="space-y-5">
           <div>
             <h3 class="text-lg font-bold text-white">🃏 Cartes</h3>
-            <p class="text-xs text-zinc-400 mt-1">Un mot d’un côté, sa traduction de l’autre, et un exemple à la correction. Chaque mot se révise dans les deux sens. ${NEW_WORDS_PER_DAY} nouveaux mots par jour au maximum.</p>
+            <p class="text-xs text-zinc-400 mt-1">Un mot d’un côté, sa traduction de l’autre, et un exemple à la correction. Chaque mot se révise dans les deux sens. ${NEW_WORDS_PER_SESSION} nouveaux mots par séance, autant de séances que tu veux.</p>
           </div>
           <div class="grid grid-cols-3 gap-3 text-center">
             <div class="p-3 rounded-2xl bg-card border border-borderSubtle"><div class="text-xl font-extrabold text-white">${sum.due}</div><div class="text-[11px] text-zinc-400">à revoir</div></div>
@@ -4017,7 +4049,7 @@
               }).join('')}
             </div>
           </div>
-          <button onclick="launchConfiguredSession()" class="w-full py-3.5 rounded-2xl bg-indigo-500 text-white font-bold text-sm transition active:scale-[0.98]">${sum.due + sum.fresh ? `Réviser (${sum.due + sum.fresh})` : 'Rien à revoir aujourd’hui'}</button>
+          <button onclick="launchConfiguredSession()" class="w-full py-3.5 rounded-2xl bg-indigo-500 text-white font-bold text-sm transition active:scale-[0.98]">${sum.due + sum.fresh ? `Commencer une séance (${sum.due + sum.fresh})` : '🔁 Entraînement libre'}</button>
 
           <div class="pt-4 border-t border-borderSubtle space-y-3">
             <h4 class="text-sm font-bold text-white">✏️ Banque de mots</h4>

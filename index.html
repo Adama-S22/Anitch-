@@ -232,6 +232,7 @@
         <button onclick="switchView('train')" class="px-4 py-3.5 rounded-2xl bg-card hover:bg-cardHover border border-borderSubtle text-zinc-200 font-semibold text-sm transition">Autre séance</button>
         <button onclick="startSurpriseSession()" class="px-4 py-3.5 rounded-2xl bg-card hover:bg-cardHover border border-borderSubtle text-zinc-200 font-semibold text-sm transition">🎲 Surprise</button>
       </div>
+      <button id="homeVocabBtn" onclick="configState.mode='vocab'; startVocabReview();" class="hidden w-full px-4 py-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-200 font-semibold text-sm transition"></button>
       <button id="homeCardsBtn" onclick="configState.mode='cards'; startCardsReview();" class="hidden w-full px-4 py-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-200 font-semibold text-sm transition"></button>
     </section>
 
@@ -261,6 +262,9 @@
     <!-- ==================== CARTES : révision espacée ==================== -->
     <section id="view-cards" class="view-section hidden space-y-5">
       <div id="cardsReview"></div>
+    </section>
+    <section id="view-vocab" class="view-section hidden space-y-5">
+      <div id="vocabReview"></div>
     </section>
 
     <section id="view-session" class="view-section hidden space-y-6">
@@ -850,6 +854,7 @@
   <script src="packs2.js"></script>
   <script src="packs3.js"></script>
   <script src="packs4.js"></script>
+  <script src="packs5.js"></script>
   <script>
     // Copie propre du document capturée AVANT tout rendu dynamique (sert aux archives HTML des versions)
     const PRISTINE_HTML = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
@@ -2536,10 +2541,11 @@
       customTopics: [], // { id, mode, difficulty, text, hint, category }
       completedTrailSteps: [],
       history: [], // { id, date, mode, topic, difficulty, durationSec, ratings, notes, extraInfo }
-      activeVersionId: 'ver-v1-12',
+      activeVersionId: 'ver-v1-13',
       versions: [],
       topicSeen: {},
-      cards: { states: {}, daily: { date: '', newCount: 0, reviews: 0 } }
+      cards: { states: {}, daily: { date: '', newCount: 0, reviews: 0 } },
+      vocab: { themes: [], words: [], states: {}, daily: { date: '', newCount: 0, reviews: 0 } }
     };
 
     function buildBaselineV1Version() {
@@ -2830,6 +2836,23 @@
       };
     }
 
+    const V113_CHANGELOG = [
+      'L’ancien mode Cartes devient « Phrases à trou » (ta progression est gardée)',
+      'Nouveau mode « Cartes » façon Anki : un mot, ses traductions, l’exemple à la correction ; révision dans les deux sens',
+      'Réponse au choix : retourner la carte ou taper la traduction ; 10 nouveaux mots par jour',
+      'Banque de 108 mots en 9 thèmes ; ajoute tes thèmes et tes mots (modifiables et supprimables)'
+    ];
+
+    function buildBuiltinV113Version(snapshot) {
+      return {
+        id: 'ver-v1-13', tag: 'v1.13', name: 'Cartes de vocabulaire', status: 'active', locked: true,
+        createdAt: '2026-12-14T12:00:00.000Z', changelog: [...V113_CHANGELOG],
+        modules: ['Shadowing', 'Débat', 'Interview', 'Zero Filler', 'Phrases à trou', 'Cartes', 'Parcours', 'Progression', 'FR / EN', 'Coach IA', 'Voix Gemini', 'Jeu de rôle', 'Voix open source', 'Séquences longues', 'Thèmes'],
+        snapshot: snapshot || JSON.parse(JSON.stringify(buildBaselineV1Version().snapshot)),
+        htmlArchive: null
+      };
+    }
+
     function buildBuiltinVersions() {
       const v10 = buildBaselineV1Version();
       v10.status = 'archived';
@@ -2855,7 +2878,9 @@
       v110.status = 'archived';
       const v111 = buildBuiltinV111Version();
       v111.status = 'archived';
-      return [buildBuiltinV112Version(), v111, v110, v19, v18, v17, v16, v15, v14, v13, v12, v11, v10];
+      const v112 = buildBuiltinV112Version();
+      v112.status = 'archived';
+      return [buildBuiltinV113Version(), v112, v111, v110, v19, v18, v17, v16, v15, v14, v13, v12, v11, v10];
     }
 
     let appState = loadState();
@@ -2918,7 +2943,7 @@
         if (!raw) {
           const fresh = JSON.parse(JSON.stringify(defaultState));
           fresh.versions = buildBuiltinVersions();
-          fresh.activeVersionId = 'ver-v1-12';
+          fresh.activeVersionId = 'ver-v1-13';
           return fresh;
         }
         const parsed = JSON.parse(raw);
@@ -2943,7 +2968,8 @@
         const needsV110 = !versions.some(v => v.id === 'ver-v1-10');
         const needsV111 = !versions.some(v => v.id === 'ver-v1-11');
         const needsV112 = !versions.some(v => v.id === 'ver-v1-12');
-        if (needsV112 || needsV11 || needsV12 || needsV13 || needsV14 || needsV15 || needsV16 || needsV17 || needsV18 || needsV19 || needsV110 || needsV111) {
+        const needsV113 = !versions.some(v => v.id === 'ver-v1-13');
+        if (needsV113 || needsV112 || needsV11 || needsV12 || needsV13 || needsV14 || needsV15 || needsV16 || needsV17 || needsV18 || needsV19 || needsV110 || needsV111) {
           const migrationSnapshot = {
             settings: { ...defaultState.settings, ...(parsed.settings || {}) },
             fillerWords: Array.isArray(parsed.fillerWords) ? [...parsed.fillerWords] : [...DEFAULT_FILLERS],
@@ -3009,8 +3035,13 @@
             v111.status = 'archived';
             versions.unshift(v111);
           }
-          if (needsV112) versions.unshift(buildBuiltinV112Version(migrationSnapshot));
-          activeId = 'ver-v1-12';
+          if (needsV112) {
+            const v112 = buildBuiltinV112Version(JSON.parse(JSON.stringify(migrationSnapshot)));
+            v112.status = 'archived';
+            versions.unshift(v112);
+          }
+          if (needsV113) versions.unshift(buildBuiltinV113Version(migrationSnapshot));
+          activeId = 'ver-v1-13';
         }
 
         return {
@@ -3024,7 +3055,9 @@
           versions,
           topicSeen: parsed.topicSeen && typeof parsed.topicSeen === 'object' ? parsed.topicSeen : {},
           cards: parsed.cards && typeof parsed.cards === 'object' && parsed.cards.states
-            ? parsed.cards : { states: {}, daily: { date: '', newCount: 0, reviews: 0 } }
+            ? parsed.cards : { states: {}, daily: { date: '', newCount: 0, reviews: 0 } },
+          vocab: parsed.vocab && typeof parsed.vocab === 'object' && parsed.vocab.states
+            ? parsed.vocab : { themes: [], words: [], states: {}, daily: { date: '', newCount: 0, reviews: 0 } }
         };
       } catch (e) {
         console.error("Erreur lecture localStorage:", e);
@@ -3117,6 +3150,7 @@
       if (viewName === 'home') renderHomeView();
       if (viewName === 'train') renderTrainView();
       if (viewName === 'cards') renderCardsReview();
+      if (viewName === 'vocab') renderVocabReview();
       if (viewName === 'trails') renderTrailsView();
       if (viewName === 'words') renderWordsView();
       if (viewName === 'progress') renderProgressView();
@@ -3339,7 +3373,7 @@
       return `
         <div class="space-y-5">
           <div>
-            <h3 class="text-lg font-bold text-white">📚 Cartes</h3>
+            <h3 class="text-lg font-bold text-white">✍️ Phrases à trou</h3>
             <p class="text-xs text-zinc-400 mt-1">Une phrase en anglais avec un trou : tape le mot ou l’expression qui manque. Les cartes reviennent au bon moment, comme dans Anki. ${NEW_CARDS_PER_DAY} nouvelles cartes par jour au maximum.</p>
           </div>
           <div class="grid grid-cols-3 gap-3 text-center">
@@ -3443,12 +3477,405 @@
         </div>`;
     }
     document.addEventListener('keydown', (e) => {
+      if (vocabSession && !document.getElementById('view-vocab').classList.contains('hidden')) {
+        if (e.target && e.target.tagName === 'INPUT') return;
+        if (vocabSession.phase === 'question' && vocabAnswerMode() === 'flip' && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); flipVocabCard(); return; }
+        if (vocabSession.phase === 'answer') {
+          const n = ['1', '2', '3', '4'].indexOf(e.key);
+          if (n >= 0) gradeVocabCard(n);
+          else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); gradeVocabCard({ right: 2, almost: 1, wrong: 0, flip: 2 }[vocabSession.result]); }
+        }
+        return;
+      }
       if (!cardsSession || cardsSession.phase !== 'answer') return;
       if (document.getElementById('view-cards').classList.contains('hidden')) return;
       const n = ['1', '2', '3', '4'].indexOf(e.key);
       if (n >= 0) gradeCard(n);
       else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); gradeCard({ right: 2, almost: 1, wrong: 0 }[cardsSession.result]); }
     });
+
+    /* =========================================================================
+       CARTES (vocabulaire) — un mot, ses traductions, l'exemple à la correction.
+       Chaque mot donne 2 cartes : EN → FR et FR → EN (la 2e arrive le lendemain, comme les cartes sœurs d'Anki).
+       Banque de mots intégrée (packs5.js) + thèmes et mots ajoutés par l'utilisateur (gardés sur l'appareil).
+       ========================================================================= */
+    const VOCAB_BUILTIN = ((window.ANITCHE_VOCAB && window.ANITCHE_VOCAB.themes) || []).map(t => ({
+      id: t.id, name: t.name, icon: t.icon, builtin: true,
+      words: t.words.map(w => ({ ...w, id: `${t.id}:${w.id}`, theme: t.id }))
+    }));
+    const NEW_WORDS_PER_DAY = 10;
+
+    function vocabStore() {
+      if (!appState.vocab || !appState.vocab.states) appState.vocab = { themes: [], words: [], states: {}, daily: { date: '', newCount: 0, reviews: 0 } };
+      const v = appState.vocab;
+      if (!Array.isArray(v.themes)) v.themes = [];
+      if (!Array.isArray(v.words)) v.words = [];
+      const today = localDay();
+      if (!v.daily || v.daily.date !== today) v.daily = { date: today, newCount: 0, reviews: 0 };
+      return v;
+    }
+    function vocabThemes() {
+      const v = vocabStore();
+      return [
+        ...VOCAB_BUILTIN.map(t => ({ ...t, words: [...t.words, ...v.words.filter(w => w.theme === t.id)] })),
+        ...v.themes.map(t => ({ ...t, builtin: false, words: v.words.filter(w => w.theme === t.id) }))
+      ];
+    }
+    function isVocabThemeOn(id) {
+      const on = appState.settings.vocabThemes;
+      return !Array.isArray(on) || on.includes(id);
+    }
+    function vocabWordById(id) {
+      for (const t of vocabThemes()) { const w = t.words.find(x => x.id === id); if (w) return w; }
+      return null;
+    }
+    function vocabAnswerMode() { return appState.settings.vocabAnswer === 'type' ? 'type' : 'flip'; }
+
+    // Cartes disponibles aujourd'hui : à revoir, cartes inverses prêtes, puis nouveaux mots (10 par jour)
+    function vocabQueue() {
+      const v = vocabStore();
+      const today = localDay();
+      const themes = vocabThemes().filter(t => isVocabThemeOn(t.id));
+      const words = themes.flatMap(t => t.words);
+      const due = [], reverse = [];
+      words.forEach(w => {
+        ['fr', 'en'].forEach(dir => {
+          const st = v.states[`${w.id}>${dir}`];
+          if (st && st.due <= today) due.push(`${w.id}>${dir}`);
+        });
+        const fwd = v.states[`${w.id}>fr`];
+        if (fwd && !v.states[`${w.id}>en`] && fwd.intro && fwd.intro < today) reverse.push(`${w.id}>en`);
+      });
+      due.sort((a, b) => v.states[a].due.localeCompare(v.states[b].due));
+      const pools = themes.map(t => t.words.filter(w => !v.states[`${w.id}>fr`]).map(w => `${w.id}>fr`));
+      const quota = Math.max(0, NEW_WORDS_PER_DAY - v.daily.newCount);
+      const fresh = [];
+      for (let i = 0; fresh.length < quota && pools.some(p => i < p.length); i++) {
+        pools.forEach(p => { if (i < p.length && fresh.length < quota) fresh.push(p[i]); });
+      }
+      return { due, reverse, fresh };
+    }
+    function vocabSummary() {
+      const q = vocabQueue();
+      const v = vocabStore();
+      const words = vocabThemes().filter(t => isVocabThemeOn(t.id)).flatMap(t => t.words);
+      const learned = words.filter(w => (v.states[`${w.id}>fr`] || {}).reps > 0).length;
+      return { due: q.due.length, fresh: q.reverse.length + q.fresh.length, newWords: q.fresh.length, learned, total: words.length };
+    }
+
+    // Correction tapée : accents, majuscules, articles et « to » ignorés ; plusieurs traductions acceptées
+    function normFr(x) {
+      return String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’‘`]/g, "'")
+        .replace(/\([^)]*\)/g, ' ').replace(/^\s*(le|la|les|un|une|des|du|de la|l'|se|s'|d')\s*/g, '')
+        .replace(/[^a-z0-9' -]+/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+    function normEn(x) { return normAnswer(String(x || '').replace(/\bits\b/gi, "it's")).replace(/^(to|a|an|the) /, ''); }
+    function vocabExpected(w, dir) { return dir === 'fr' ? (w.fr || []) : [w.en]; }
+    function checkVocabAnswer(w, dir, typed) {
+      const norm = dir === 'fr' ? normFr : normEn;
+      const a = norm(typed);
+      if (!a) return 'wrong';
+      const goods = vocabExpected(w, dir).map(norm).filter(Boolean);
+      if (goods.includes(a)) return 'right';
+      if (goods.some(g => g.length >= 4 && editDistance(a, g) <= (g.length >= 10 ? 2 : 1))) return 'almost';
+      return 'wrong';
+    }
+
+    let vocabSession = null;
+    function startVocabReview() {
+      const q = vocabQueue();
+      // Les cartes inverses et nouvelles se mélangent aux révisions, sans jamais suivre leur carte sœur
+      vocabSession = { queue: [...q.due, ...q.reverse, ...q.fresh], done: 0, right: 0, again: 0, phase: 'question', typed: '', result: null };
+      document.querySelectorAll('.view-section').forEach(sec => sec.classList.add('hidden'));
+      document.getElementById('view-vocab').classList.remove('hidden');
+      window.scrollTo(0, 0);
+      renderVocabReview();
+    }
+    function flipVocabCard() {
+      const vs = vocabSession;
+      if (!vs || vs.phase !== 'question') return;
+      vs.result = 'flip'; vs.phase = 'answer';
+      renderVocabReview();
+    }
+    function submitVocabAnswer(giveUp = false) {
+      const vs = vocabSession;
+      if (!vs || vs.phase !== 'question') return;
+      const [wid, dir] = vs.queue[0].split('>');
+      const w = vocabWordById(wid);
+      const input = document.getElementById('vocabAnswerInput');
+      vs.typed = giveUp ? '' : (input ? input.value : '');
+      if (!giveUp && !vs.typed.trim()) { const err = document.getElementById('vocabAnswerError'); if (err) err.classList.remove('hidden'); return; }
+      vs.result = giveUp ? 'wrong' : checkVocabAnswer(w, dir, vs.typed);
+      vs.phase = 'answer';
+      renderVocabReview();
+    }
+    function gradeVocabCard(grade) {
+      const vs = vocabSession;
+      if (!vs || vs.phase !== 'answer') return;
+      const v = vocabStore();
+      const key = vs.queue.shift();
+      const prev = v.states[key];
+      if (!prev && key.endsWith('>fr')) v.daily.newCount += 1;
+      v.states[key] = { ...scheduleCard(prev, grade), intro: (prev && prev.intro) || localDay() };
+      v.daily.reviews += 1;
+      vs.done += 1;
+      if (grade === 0) { vs.again += 1; vs.queue.splice(Math.min(vs.queue.length, 3), 0, key); }
+      else if (vs.result === 'right' || vs.result === 'flip') vs.right += 1;
+      vs.phase = 'question'; vs.typed = ''; vs.result = null;
+      saveState();
+      renderVocabReview();
+    }
+
+    function renderVocabReview() {
+      const box = document.getElementById('vocabReview');
+      if (!box) return;
+      const vs = vocabSession;
+      const header = (extra = '') => `
+        <div class="flex items-center justify-between gap-3">
+          <button onclick="vocabSession=null; switchView('train')" class="text-xs font-semibold text-zinc-400 hover:text-white">✕ Terminer</button>
+          <span class="text-xs font-semibold text-zinc-400">${extra}</span>
+        </div>`;
+      if (!vs || !vs.queue.length) {
+        const s = vs || { done: 0, right: 0, again: 0 };
+        const sum = vocabSummary();
+        box.innerHTML = `${header()}
+          <div class="glass-panel rounded-3xl p-8 text-center space-y-3 mt-4">
+            <div class="text-4xl">🎉</div>
+            <h3 class="text-xl font-extrabold text-white">${s.done ? 'Révision terminée' : 'Rien à revoir pour l’instant'}</h3>
+            <p class="text-sm text-zinc-400">${s.done ? `${s.done} réponse${s.done > 1 ? 's' : ''} · ${s.right} juste${s.right > 1 ? 's' : ''} du premier coup · ${s.again} à revoir.` : 'Reviens demain, ou ajoute des mots dans un thème.'}</p>
+            <p class="text-xs text-zinc-500">${sum.learned}/${sum.total} mots appris.</p>
+            <button onclick="vocabSession=null; switchView('home')" class="mt-2 px-5 py-3 rounded-2xl bg-indigo-500 text-white font-bold text-sm">Retour à l’accueil</button>
+          </div>`;
+        return;
+      }
+      const [wid, dir] = vs.queue[0].split('>');
+      const w = vocabWordById(wid);
+      if (!w) { vs.queue.shift(); return renderVocabReview(); }
+      const theme = vocabThemes().find(t => t.id === w.theme) || { icon: '📁', name: '' };
+      const isNew = !vocabStore().states[vs.queue[0]];
+      const left = `${vs.queue.length} restante${vs.queue.length > 1 ? 's' : ''}`;
+      const prompt = dir === 'fr' ? w.en : (w.fr || []).join(', ');
+      const answer = dir === 'fr' ? (w.fr || []).join(', ') : w.en;
+      const dirLabel = dir === 'fr' ? '🇬🇧 → 🇫🇷 Trouve la traduction' : '🇫🇷 → 🇬🇧 Dis-le en anglais';
+      const top = `
+        <div class="flex items-center justify-between text-[11px] font-semibold text-zinc-400">
+          <span>${theme.icon} ${escapeHtml(theme.name)}</span>${isNew ? '<span class="px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-200">Nouvelle</span>' : ''}
+        </div>
+        <p class="text-[11px] font-semibold text-indigo-300">${dirLabel}</p>
+        <p class="text-3xl font-extrabold text-white text-center py-4 break-words">${escapeHtml(prompt)}</p>`;
+      if (vs.phase === 'question') {
+        const typeMode = vocabAnswerMode() === 'type';
+        box.innerHTML = `${header(left)}
+          <div class="glass-panel rounded-3xl p-6 space-y-4 mt-4">
+            ${top}
+            ${typeMode ? `
+              <div>
+                <input id="vocabAnswerInput" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${dir === 'fr' ? 'Tape la traduction en français' : 'Tape le mot en anglais'}"
+                  class="w-full px-4 py-3 rounded-2xl bg-card border border-borderSubtle text-white text-base focus:outline-none focus:border-indigo-500"
+                  onkeydown="if(event.key==='Enter'){event.preventDefault(); event.stopPropagation(); submitVocabAnswer();}" oninput="document.getElementById('vocabAnswerError').classList.add('hidden')" />
+                <p id="vocabAnswerError" class="hidden text-xs text-rose-300 mt-1.5">Tape une réponse d’abord, ou touche « Je ne sais pas ».</p>
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <button onclick="submitVocabAnswer(true)" class="py-3 rounded-2xl bg-card border border-borderSubtle text-zinc-300 font-semibold text-sm">Je ne sais pas</button>
+                <button onclick="submitVocabAnswer()" class="py-3 rounded-2xl bg-indigo-500 text-white font-bold text-sm">Valider</button>
+              </div>` : `
+              <button onclick="flipVocabCard()" class="w-full py-3.5 rounded-2xl bg-indigo-500 text-white font-bold text-sm">Retourner la carte</button>
+              <p class="text-[11px] text-zinc-500 text-center">Réponds dans ta tête, puis retourne la carte.</p>`}
+          </div>`;
+        if (typeMode) { const inp = document.getElementById('vocabAnswerInput'); if (inp) setTimeout(() => inp.focus(), 50); }
+        return;
+      }
+      const verdict = {
+        right: ['✅ Correct', 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200', 2],
+        almost: ['🟡 Presque : attention à l’orthographe', 'bg-amber-500/15 border-amber-500/40 text-amber-200', 1],
+        wrong: [vs.typed ? '❌ Pas tout à fait' : '👀 La réponse', 'bg-rose-500/15 border-rose-500/40 text-rose-200', 0],
+        flip: ['', '', 2]
+      }[vs.result];
+      const prev = vocabStore().states[vs.queue[0]];
+      box.innerHTML = `${header(left)}
+        <div class="glass-panel rounded-3xl p-6 space-y-4 mt-4">
+          ${top}
+          ${verdict[0] ? `<div class="px-4 py-2.5 rounded-2xl border text-sm font-bold ${verdict[1]}">${verdict[0]}${vs.typed && vs.result !== 'right' ? `<div class="text-xs font-normal mt-0.5">Ta réponse : « ${escapeHtml(vs.typed)} »</div>` : ''}</div>` : ''}
+          <div class="border-t border-borderSubtle pt-4 text-center">
+            <p class="text-2xl font-extrabold text-indigo-300 break-words">${escapeHtml(answer)}</p>
+          </div>
+          ${w.ex ? `<div class="p-3.5 rounded-2xl bg-card border border-borderSubtle space-y-1">
+            <p class="text-base text-white">${escapeHtml(w.ex)}</p>
+            ${w.exfr ? `<p class="text-sm text-zinc-400 italic">${escapeHtml(w.exfr)}</p>` : ''}
+          </div>` : ''}
+          ${w.note ? `<p class="text-sm text-zinc-300">💡 ${escapeHtml(w.note)}</p>` : ''}
+          <div>
+            <p class="text-[11px] text-zinc-500 mb-2">Quand revoir cette carte ?</p>
+            <div class="grid grid-cols-4 gap-2">
+              ${CARD_GRADES.map(g => {
+                const next = scheduleCard(prev, g.id);
+                const ring = g.id === verdict[2] ? ' ring-2 ring-offset-0 ring-indigo-400' : '';
+                return `<button onclick="gradeVocabCard(${g.id})" class="py-2.5 rounded-xl border text-xs font-bold ${g.cls}${ring}">${g.label}<div class="text-[10px] font-normal opacity-80">${g.id === 0 ? 'tout de suite' : intervalLabel(next.interval)}</div></button>`;
+              }).join('')}
+            </div>
+          </div>
+        </div>`;
+    }
+
+    /* ----- Gestion des thèmes et des mots (ajout, modification, suppression) ----- */
+    let vocabManageTheme = null;   // thème ouvert dans le gestionnaire
+    let vocabEditWordId = null;    // mot perso en cours de modification
+    function toggleVocabTheme(id) {
+      const all = vocabThemes().map(t => t.id);
+      let on = Array.isArray(appState.settings.vocabThemes) ? [...appState.settings.vocabThemes] : [...all];
+      on = on.includes(id) ? on.filter(x => x !== id) : [...on, id];
+      if (!on.length) { showToast('Garde au moins un thème actif.', 'error'); return; }
+      appState.settings.vocabThemes = on;
+      saveState();
+      renderTrainView();
+    }
+    function addVocabTheme() {
+      const name = (document.getElementById('vocabNewThemeName').value || '').trim();
+      const icon = (document.getElementById('vocabNewThemeIcon').value || '').trim() || '📁';
+      if (!name) { document.getElementById('vocabThemeError').classList.remove('hidden'); return; }
+      const v = vocabStore();
+      const id = 'u-' + Date.now().toString(36);
+      v.themes.push({ id, name: name.slice(0, 40), icon: [...icon][0] || '📁' });
+      if (Array.isArray(appState.settings.vocabThemes)) appState.settings.vocabThemes.push(id);
+      vocabManageTheme = id;
+      saveState();
+      showToast(`Thème « ${name} » créé`, 'success');
+      renderTrainView();
+    }
+    function deleteVocabTheme(id) {
+      const v = vocabStore();
+      const t = v.themes.find(x => x.id === id);
+      if (!t) return;
+      const n = v.words.filter(w => w.theme === id).length;
+      if (!confirm(`Supprimer le thème « ${t.name} »${n ? ` et ses ${n} mot${n > 1 ? 's' : ''}` : ''} ?`)) return;
+      v.words.filter(w => w.theme === id).forEach(w => { delete v.states[`${w.id}>fr`]; delete v.states[`${w.id}>en`]; });
+      v.words = v.words.filter(w => w.theme !== id);
+      v.themes = v.themes.filter(x => x.id !== id);
+      if (Array.isArray(appState.settings.vocabThemes)) appState.settings.vocabThemes = appState.settings.vocabThemes.filter(x => x !== id);
+      vocabManageTheme = null;
+      saveState();
+      renderTrainView();
+    }
+    function saveVocabWord() {
+      const en = (document.getElementById('vocabWordEn').value || '').trim();
+      const fr = (document.getElementById('vocabWordFr').value || '').split(/[,;]/).map(x => x.trim()).filter(Boolean);
+      const err = document.getElementById('vocabWordError');
+      if (!en || !fr.length) { err.textContent = 'Remplis le mot anglais et au moins une traduction.'; err.classList.remove('hidden'); return; }
+      const v = vocabStore();
+      const theme = vocabManageTheme;
+      if (vocabEditWordId) {
+        const w = v.words.find(x => x.id === vocabEditWordId);
+        if (w) { w.en = en; w.fr = fr; }
+        vocabEditWordId = null;
+        showToast('Mot modifié', 'success');
+      } else {
+        const exists = vocabThemes().find(t => t.id === theme).words.some(w => normEn(w.en) === normEn(en));
+        if (exists) { err.textContent = `« ${en} » est déjà dans ce thème.`; err.classList.remove('hidden'); return; }
+        v.words.push({ id: 'uw-' + Date.now().toString(36), theme, en, fr, custom: true });
+        showToast(`« ${en} » ajouté`, 'success');
+      }
+      saveState();
+      renderTrainView();
+      setTimeout(() => { const el = document.getElementById('vocabWordEn'); if (el) el.focus(); }, 50);
+    }
+    function editVocabWord(id) { vocabEditWordId = id; renderTrainView(); setTimeout(() => { const el = document.getElementById('vocabWordEn'); if (el) el.focus(); }, 50); }
+    function deleteVocabWord(id) {
+      const v = vocabStore();
+      const w = v.words.find(x => x.id === id);
+      if (!w || !confirm(`Supprimer « ${w.en} » ?`)) return;
+      v.words = v.words.filter(x => x.id !== id);
+      delete v.states[`${id}>fr`]; delete v.states[`${id}>en`];
+      if (vocabEditWordId === id) vocabEditWordId = null;
+      saveState();
+      renderTrainView();
+    }
+
+    function vocabPanelHtml() {
+      const sum = vocabSummary();
+      const v = vocabStore();
+      const themes = vocabThemes();
+      const mode = vocabAnswerMode();
+      const learnedIn = (t) => t.words.filter(w => (v.states[`${w.id}>fr`] || {}).reps > 0).length;
+      const open = themes.find(t => t.id === vocabManageTheme);
+      const editing = vocabEditWordId ? v.words.find(w => w.id === vocabEditWordId) : null;
+      return `
+        <div class="space-y-5">
+          <div>
+            <h3 class="text-lg font-bold text-white">🃏 Cartes</h3>
+            <p class="text-xs text-zinc-400 mt-1">Un mot d’un côté, sa traduction de l’autre, et un exemple à la correction. Chaque mot se révise dans les deux sens. ${NEW_WORDS_PER_DAY} nouveaux mots par jour au maximum.</p>
+          </div>
+          <div class="grid grid-cols-3 gap-3 text-center">
+            <div class="p-3 rounded-2xl bg-card border border-borderSubtle"><div class="text-xl font-extrabold text-white">${sum.due}</div><div class="text-[11px] text-zinc-400">à revoir</div></div>
+            <div class="p-3 rounded-2xl bg-card border border-borderSubtle"><div class="text-xl font-extrabold text-white">${sum.fresh}</div><div class="text-[11px] text-zinc-400">nouvelles</div></div>
+            <div class="p-3 rounded-2xl bg-card border border-borderSubtle"><div class="text-xl font-extrabold text-white">${sum.learned}/${sum.total}</div><div class="text-[11px] text-zinc-400">mots appris</div></div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-zinc-300 mb-2">Réponse</label>
+            <div class="grid grid-cols-2 gap-2">
+              ${[['flip', '🔄 Retourner la carte'], ['type', '⌨️ Taper la réponse']].map(([id, label]) => `
+                <button type="button" onclick="appState.settings.vocabAnswer='${id}'; saveState(); renderSessionConfigPanel();" class="py-2.5 px-3 rounded-xl text-xs font-semibold border transition ${
+                  mode === id ? 'bg-indigo-500/15 border-indigo-500/60 text-white' : 'bg-card border-borderSubtle text-zinc-400'}">${label}</button>`).join('')}
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-zinc-300 mb-2">Thèmes actifs</label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              ${themes.map(t => {
+                const active = isVocabThemeOn(t.id);
+                return `<button type="button" onclick="toggleVocabTheme('${t.id}')" class="flex items-center justify-between gap-2 py-2.5 px-3 rounded-xl text-xs font-semibold border transition ${
+                  active ? 'bg-indigo-500/15 border-indigo-500/60 text-white' : 'bg-card border-borderSubtle text-zinc-500'}">
+                  <span>${t.icon} ${escapeHtml(t.name)}</span><span class="text-[11px] ${active ? 'text-indigo-200' : 'text-zinc-500'}">${learnedIn(t)}/${t.words.length}</span></button>`;
+              }).join('')}
+            </div>
+          </div>
+          <button onclick="launchConfiguredSession()" class="w-full py-3.5 rounded-2xl bg-indigo-500 text-white font-bold text-sm transition active:scale-[0.98]">${sum.due + sum.fresh ? `Réviser (${sum.due + sum.fresh})` : 'Rien à revoir aujourd’hui'}</button>
+
+          <div class="pt-4 border-t border-borderSubtle space-y-3">
+            <h4 class="text-sm font-bold text-white">✏️ Banque de mots</h4>
+            <p class="text-[11px] text-zinc-400">Ouvre un thème pour voir ses mots et en ajouter. Tes mots et tes thèmes restent sur ce téléphone.</p>
+            <div class="flex flex-wrap gap-2">
+              ${themes.map(t => `<button type="button" onclick="vocabManageTheme='${t.id}'; vocabEditWordId=null; renderSessionConfigPanel();" class="py-1.5 px-3 rounded-xl text-xs font-semibold border transition ${
+                vocabManageTheme === t.id ? 'bg-violet-500/20 border-violet-500 text-white' : 'bg-card border-borderSubtle text-zinc-400'}">${t.icon} ${escapeHtml(t.name)}</button>`).join('')}
+            </div>
+            ${open ? `
+              <div class="p-4 rounded-2xl bg-card border border-borderSubtle space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="text-sm font-bold text-white">${open.icon} ${escapeHtml(open.name)} · ${open.words.length} mot${open.words.length > 1 ? 's' : ''}</div>
+                  ${open.builtin ? '' : `<button type="button" onclick="deleteVocabTheme('${open.id}')" class="text-[11px] font-semibold text-rose-300">Supprimer le thème</button>`}
+                </div>
+                <div class="space-y-2">
+                  <input id="vocabWordEn" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Mot en anglais : to borrow" value="${editing ? escapeHtml(editing.en) : ''}"
+                    class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-borderSubtle text-white text-sm focus:outline-none focus:border-indigo-500" oninput="document.getElementById('vocabWordError').classList.add('hidden')" />
+                  <input id="vocabWordFr" type="text" autocomplete="off" spellcheck="false" placeholder="Traductions, séparées par des virgules : emprunter, louer" value="${editing ? escapeHtml(editing.fr.join(', ')) : ''}"
+                    class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-borderSubtle text-white text-sm focus:outline-none focus:border-indigo-500"
+                    onkeydown="if(event.key==='Enter'){event.preventDefault(); saveVocabWord();}" oninput="document.getElementById('vocabWordError').classList.add('hidden')" />
+                  <p id="vocabWordError" class="hidden text-xs text-rose-300"></p>
+                  <div class="flex gap-2">
+                    <button type="button" onclick="saveVocabWord()" class="flex-1 py-2.5 rounded-xl bg-indigo-500 text-white text-xs font-bold">${editing ? 'Enregistrer' : '+ Ajouter le mot'}</button>
+                    ${editing ? `<button type="button" onclick="vocabEditWordId=null; renderSessionConfigPanel();" class="py-2.5 px-4 rounded-xl bg-surface border border-borderSubtle text-zinc-300 text-xs font-semibold">Annuler</button>` : ''}
+                  </div>
+                </div>
+                <div class="divide-y divide-borderSubtle">
+                  ${[...open.words].reverse().map(w => `
+                    <div class="flex items-center justify-between gap-2 py-2">
+                      <div class="min-w-0"><div class="text-sm font-semibold text-white truncate">${escapeHtml(w.en)}</div><div class="text-[11px] text-zinc-400 truncate">${escapeHtml((w.fr || []).join(', '))}</div></div>
+                      ${w.custom ? `<div class="flex gap-3 shrink-0"><button type="button" onclick="editVocabWord('${w.id}')" class="text-[11px] font-semibold text-indigo-300">Modifier</button><button type="button" onclick="deleteVocabWord('${w.id}')" class="text-[11px] font-semibold text-rose-300">Supprimer</button></div>` : '<span class="text-[10px] text-zinc-500 shrink-0">intégré</span>'}
+                    </div>`).join('')}
+                </div>
+              </div>` : ''}
+            <div class="p-4 rounded-2xl bg-card border border-borderSubtle space-y-2">
+              <div class="text-xs font-semibold text-zinc-300">Nouveau thème</div>
+              <div class="flex gap-2">
+                <input id="vocabNewThemeIcon" type="text" maxlength="4" placeholder="📁" class="w-14 text-center px-2 py-2.5 rounded-xl bg-surface border border-borderSubtle text-white text-sm" />
+                <input id="vocabNewThemeName" type="text" autocomplete="off" placeholder="Nom du thème : Football" class="flex-1 px-3.5 py-2.5 rounded-xl bg-surface border border-borderSubtle text-white text-sm focus:outline-none focus:border-indigo-500"
+                  onkeydown="if(event.key==='Enter'){event.preventDefault(); addVocabTheme();}" oninput="document.getElementById('vocabThemeError').classList.add('hidden')" />
+              </div>
+              <p id="vocabThemeError" class="hidden text-xs text-rose-300">Donne un nom au thème.</p>
+              <button type="button" onclick="addVocabTheme()" class="w-full py-2.5 rounded-xl bg-surface border border-borderSubtle text-zinc-200 text-xs font-bold">+ Créer le thème</button>
+            </div>
+          </div>
+        </div>`;
+    }
 
     /* ----- Thèmes (Réglages) ----- */
     const THEMES = [
@@ -3494,7 +3921,8 @@
     /* Accueil : un bouton pour relancer la dernière séance (mode, durée, langue) */
     const SHADOW_MODE_LABELS = { phrase: 'Phrase par phrase', simultane: 'Simultané', prompteur: 'Téléprompteur', roleplay: 'Jeu de rôle' };
     function lastSessionLabel(lc) {
-      if (lc.mode === 'cards') { const d = cardsDueSummary(); return `Cartes · ${d.due + d.fresh} à faire aujourd'hui`; }
+      if (lc.mode === 'cards') { const d = cardsDueSummary(); return `Phrases à trou · ${d.due + d.fresh} à faire aujourd'hui`; }
+      if (lc.mode === 'vocab') { const d = vocabSummary(); return `Cartes · ${d.due + d.fresh} à faire aujourd'hui`; }
       const meta = MODES_META[lc.mode] || MODES_META.shadowing;
       const t = lc.speakTime >= 60 ? `${Math.round(lc.speakTime / 6) / 10} min`.replace('.', ',') : `${lc.speakTime} s`;
       const sub = lc.mode === 'shadowing' ? ` · ${SHADOW_MODE_LABELS[lc.shadowMode] || ''}` : '';
@@ -3533,7 +3961,14 @@
         const d = cardsDueSummary();
         const n = d.due + d.fresh;
         cb.classList.toggle('hidden', !n || (lc && lc.mode === 'cards'));
-        cb.textContent = `📚 Cartes · ${n} à faire aujourd'hui`;
+        cb.textContent = `✍️ Phrases à trou · ${n} à faire aujourd'hui`;
+      }
+      const vb = document.getElementById('homeVocabBtn');
+      if (vb) {
+        const d = vocabSummary();
+        const n = d.due + d.fresh;
+        vb.classList.toggle('hidden', !n || (lc && lc.mode === 'vocab'));
+        vb.textContent = `🃏 Cartes · ${n} à faire aujourd'hui`;
       }
       updateSidebarGoal();
     }
@@ -3600,10 +4035,27 @@
               : 'bg-card border-borderSubtle text-zinc-400 hover:text-white hover:bg-cardHover'
           }">
             <div class="flex items-center gap-2.5">
-              <span class="text-xl">📚</span>
+              <span class="text-xl">✍️</span>
+              <div>
+                <div class="font-bold text-sm text-white">Phrases à trou</div>
+                <div class="text-[11px] text-zinc-400 line-clamp-1">${due.due + due.fresh ? `${due.due + due.fresh} à faire aujourd'hui` : 'Le mot qui manque, en anglais'}</div>
+              </div>
+            </div>
+          </button>`;
+      })() + (() => {
+        const active = configState.mode === 'vocab';
+        const d = vocabSummary();
+        return `
+          <button onclick="selectTrainMode('vocab')" class="p-4 rounded-2xl border text-left transition ${
+            active
+              ? 'bg-indigo-500/15 border-indigo-500 text-white shadow-lg shadow-indigo-500/10'
+              : 'bg-card border-borderSubtle text-zinc-400 hover:text-white hover:bg-cardHover'
+          }">
+            <div class="flex items-center gap-2.5">
+              <span class="text-xl">🃏</span>
               <div>
                 <div class="font-bold text-sm text-white">Cartes</div>
-                <div class="text-[11px] text-zinc-400 line-clamp-1">${due.due + due.fresh ? `${due.due + due.fresh} à faire aujourd'hui` : 'Flashcards à trou, en anglais'}</div>
+                <div class="text-[11px] text-zinc-400 line-clamp-1">${d.due + d.fresh ? `${d.due + d.fresh} à faire aujourd'hui` : 'Vocabulaire, comme dans Anki'}</div>
               </div>
             </div>
           </button>`;
@@ -3621,6 +4073,7 @@
       const meta = MODES_META[configState.mode];
       const panel = document.getElementById('sessionConfigPanel');
       if (configState.mode === 'cards') { panel.innerHTML = cardsConfigPanelHtml(); return; }
+      if (configState.mode === 'vocab') { panel.innerHTML = vocabPanelHtml(); return; }
       const difficulties = ['Facile', 'Moyen', 'Difficile', 'Challenge'];
       const prepChoices = [0, 5, 10, 30, 60];
       const speakChoices = [30, 60, 90, 120, 180];
@@ -4180,6 +4633,7 @@
       unlockAudioForIOS();
       rememberLastConfig();
       if (configState.mode === 'cards') { startCardsReview(); return; }
+      if (configState.mode === 'vocab') { startVocabReview(); return; }
       const tabBar = document.getElementById('bottomTabBar');
       if (tabBar) tabBar.classList.add('hidden');
       window.scrollTo(0, 0);

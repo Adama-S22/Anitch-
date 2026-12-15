@@ -211,30 +211,9 @@
 
     <!-- ==================== VUE 1 : ACCUEIL (HOME) ==================== -->
     <section id="view-home" class="view-section space-y-5">
-      <!-- Accueil allégé : relancer sa séance habituelle en un geste -->
-      <div class="flex items-start justify-between gap-3">
-        <div>
-          <h2 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">Prêt à parler ?</h2>
-          <p class="text-sm text-zinc-400 mt-1">Une séance, une séquence. On y va.</p>
-        </div>
-        <div id="homeStreak" class="shrink-0 px-3 py-1.5 rounded-full bg-emerald-500/15 text-emerald-300 text-xs font-bold">🔥 0 j</div>
-      </div>
-
-      <button onclick="relaunchLastSession()" class="w-full glass-panel rounded-3xl px-6 py-9 flex flex-col items-center gap-3 transition active:scale-[0.98]">
-        <span class="w-24 h-24 rounded-full bg-indigo-500 text-white flex items-center justify-center shadow-lg shadow-indigo-500/30">
-          <svg viewBox="0 0 24 24" class="w-11 h-11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>
-        </span>
-        <span id="homeRelaunchTitle" class="text-lg font-extrabold text-white">Relancer</span>
-        <span id="homeLastLabel" class="text-sm text-zinc-400">Shadowing · 1 min · FR</span>
-      </button>
-
-      <div class="grid grid-cols-2 gap-3">
-        <button onclick="switchView('train')" class="px-4 py-3.5 rounded-2xl bg-card hover:bg-cardHover border border-borderSubtle text-zinc-200 font-semibold text-sm transition">Autre séance</button>
-        <button onclick="startSurpriseSession()" class="px-4 py-3.5 rounded-2xl bg-card hover:bg-cardHover border border-borderSubtle text-zinc-200 font-semibold text-sm transition">🎲 Surprise</button>
-      </div>
+      <!-- Accueil : les 3 priorités du moment et les cartes du jour -->
       <div id="homeWeakCard"></div>
-      <button id="homeVocabBtn" onclick="configState.mode='vocab'; startVocabReview();" class="hidden w-full px-4 py-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-200 font-semibold text-sm transition"></button>
-      <button id="homeCardsBtn" onclick="configState.mode='cards'; startCardsReview();" class="hidden w-full px-4 py-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-200 font-semibold text-sm transition"></button>
+      <div id="homeVocabCard"></div>
     </section>
 
     <!-- ==================== VUE 2 : ENTRAÎNEMENT (TRAIN) ==================== -->
@@ -245,9 +224,6 @@
           <p class="text-sm text-zinc-400">Choisissez la langue et le mode, ajustez la difficulté, puis lancez le chronomètre.</p>
         </div>
         <div class="lang-switch-slot self-start sm:self-auto"></div>
-        <button onclick="startSurpriseSession()" class="self-start sm:self-auto px-4 py-2.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 text-indigo-300 text-xs font-semibold transition">
-          🎲 Aléatoire rapide
-        </button>
       </div>
 
       <!-- Sélecteur des 4 modes -->
@@ -4258,7 +4234,17 @@
       const box = document.getElementById('homeWeakCard');
       if (!box) return;
       const top = topPriorities().slice(0, 3);
-      if (!top.length) { box.innerHTML = ''; return; }
+      if (!top.length) {
+        box.innerHTML = `
+          <div class="glass-panel rounded-3xl p-5 space-y-2">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-extrabold text-white">🎯 À travailler en priorité</h3>
+              <button onclick="switchView('lesson')" class="text-xs font-bold text-indigo-300">Voir mes fiches →</button>
+            </div>
+            <p class="text-sm text-zinc-400">Rien de prioritaire pour l’instant. Tes erreurs (oral, phrases à trou, cartes) apparaîtront ici.</p>
+          </div>`;
+        return;
+      }
       box.innerHTML = `
         <div class="glass-panel rounded-3xl p-5 space-y-3">
           <div class="flex items-center justify-between">
@@ -4437,25 +4423,24 @@
 
     function renderHomeView() {
       renderLangSwitches();
-      const stats = renderQuickStats();
-      const streak = document.getElementById('homeStreak');
-      if (streak) streak.textContent = `🔥 ${stats.streak} j`;
-      const lc = appState.settings.lastConfig;
-      document.getElementById('homeRelaunchTitle').textContent = lc ? 'Relancer' : 'Commencer';
-      document.getElementById('homeLastLabel').textContent = lastSessionLabel(lc || defaultLastConfig());
-      const cb = document.getElementById('homeCardsBtn');
-      if (cb) {
-        const d = cardsDueSummary();
-        cb.classList.toggle('hidden', d.xp >= d.goal || (lc && lc.mode === 'cards'));
-        cb.textContent = `✍️ Phrases à trou · ${d.xp}/${d.goal} XP aujourd'hui`;
-      }
       renderHomeWeakCard();
-      const vb = document.getElementById('homeVocabBtn');
+      const vb = document.getElementById('homeVocabCard');
       if (vb) {
         const d = vocabSummary();
         const n = d.due + d.fresh;
-        vb.classList.toggle('hidden', !n || (lc && lc.mode === 'vocab'));
-        vb.textContent = `🃏 Cartes · ${n} à faire aujourd'hui`;
+        vb.innerHTML = `
+          <div class="glass-panel rounded-3xl p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-extrabold text-white">🃏 Cartes du jour</h3>
+              <span class="text-xs font-bold ${n ? 'text-indigo-300' : 'text-emerald-300'}">${n ? `${n} à faire` : 'Tout est fait ✓'}</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-center">
+              <div class="p-2.5 rounded-2xl bg-card border border-borderSubtle"><div class="text-lg font-extrabold text-white">${d.due}</div><div class="text-[11px] text-zinc-400">à revoir</div></div>
+              <div class="p-2.5 rounded-2xl bg-card border border-borderSubtle"><div class="text-lg font-extrabold text-white">${d.fresh}</div><div class="text-[11px] text-zinc-400">nouvelles</div></div>
+              <div class="p-2.5 rounded-2xl bg-card border border-borderSubtle"><div class="text-lg font-extrabold text-white">${d.learned}/${d.total}</div><div class="text-[11px] text-zinc-400">mots appris</div></div>
+            </div>
+            <button onclick="configState.mode='vocab'; rememberLastConfig(); startVocabReview();" class="w-full py-3 rounded-2xl ${n ? 'bg-indigo-500 text-white' : 'bg-card border border-borderSubtle text-zinc-300'} font-bold text-sm">${n ? 'Commencer' : '🔁 Entraînement libre'}</button>
+          </div>`;
       }
       updateSidebarGoal();
     }

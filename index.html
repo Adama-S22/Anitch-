@@ -232,6 +232,7 @@
         <button onclick="switchView('train')" class="px-4 py-3.5 rounded-2xl bg-card hover:bg-cardHover border border-borderSubtle text-zinc-200 font-semibold text-sm transition">Autre séance</button>
         <button onclick="startSurpriseSession()" class="px-4 py-3.5 rounded-2xl bg-card hover:bg-cardHover border border-borderSubtle text-zinc-200 font-semibold text-sm transition">🎲 Surprise</button>
       </div>
+      <div id="homeWeakCard"></div>
       <button id="homeVocabBtn" onclick="configState.mode='vocab'; startVocabReview();" class="hidden w-full px-4 py-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-200 font-semibold text-sm transition"></button>
       <button id="homeCardsBtn" onclick="configState.mode='cards'; startCardsReview();" class="hidden w-full px-4 py-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-200 font-semibold text-sm transition"></button>
     </section>
@@ -263,6 +264,11 @@
     <section id="view-cards" class="view-section hidden space-y-5">
       <div id="cardsReview"></div>
     </section>
+    <!-- ==================== LEÇON : ce que je dois travailler ==================== -->
+    <section id="view-lesson" class="view-section hidden space-y-5">
+      <div id="lessonView"></div>
+    </section>
+
     <section id="view-vocab" class="view-section hidden space-y-5">
       <div id="vocabReview"></div>
     </section>
@@ -2541,7 +2547,7 @@
       customTopics: [], // { id, mode, difficulty, text, hint, category }
       completedTrailSteps: [],
       history: [], // { id, date, mode, topic, difficulty, durationSec, ratings, notes, extraInfo }
-      activeVersionId: 'ver-v1-14',
+      activeVersionId: 'ver-v1-15',
       versions: [],
       topicSeen: {},
       cards: { states: {}, daily: { date: '', newCount: 0, reviews: 0 } },
@@ -2870,6 +2876,23 @@
       };
     }
 
+    const V115_CHANGELOG = [
+      'Phrases à trou : 4 propositions quand la réponse fait plusieurs mots',
+      'Plus de nouvel essai : la leçon va toujours au bout ; il faut 60 % de bonnes réponses pour la valider',
+      'Résumé de fin de leçon avec chaque erreur, la bonne réponse et la règle',
+      'Accueil : « À travailler en priorité » (top 3) et page Leçon avec tes fiches, tirées de toutes tes erreurs : Phrases à trou, Cartes et séances orales'
+    ];
+
+    function buildBuiltinV115Version(snapshot) {
+      return {
+        id: 'ver-v1-15', tag: 'v1.15', name: 'À travailler en priorité', status: 'active', locked: true,
+        createdAt: '2026-12-15T10:00:00.000Z', changelog: [...V115_CHANGELOG],
+        modules: ['Shadowing', 'Débat', 'Interview', 'Zero Filler', 'Phrases à trou', 'Cartes', 'Leçon', 'Parcours', 'Progression', 'FR / EN', 'Coach IA', 'Voix Gemini', 'Jeu de rôle', 'Voix open source', 'Séquences longues', 'Thèmes'],
+        snapshot: snapshot || JSON.parse(JSON.stringify(buildBaselineV1Version().snapshot)),
+        htmlArchive: null
+      };
+    }
+
     function buildBuiltinVersions() {
       const v10 = buildBaselineV1Version();
       v10.status = 'archived';
@@ -2899,7 +2922,9 @@
       v112.status = 'archived';
       const v113 = buildBuiltinV113Version();
       v113.status = 'archived';
-      return [buildBuiltinV114Version(), v113, v112, v111, v110, v19, v18, v17, v16, v15, v14, v13, v12, v11, v10];
+      const v114 = buildBuiltinV114Version();
+      v114.status = 'archived';
+      return [buildBuiltinV115Version(), v114, v113, v112, v111, v110, v19, v18, v17, v16, v15, v14, v13, v12, v11, v10];
     }
 
     let appState = loadState();
@@ -2962,7 +2987,7 @@
         if (!raw) {
           const fresh = JSON.parse(JSON.stringify(defaultState));
           fresh.versions = buildBuiltinVersions();
-          fresh.activeVersionId = 'ver-v1-14';
+          fresh.activeVersionId = 'ver-v1-15';
           return fresh;
         }
         const parsed = JSON.parse(raw);
@@ -2989,7 +3014,8 @@
         const needsV112 = !versions.some(v => v.id === 'ver-v1-12');
         const needsV113 = !versions.some(v => v.id === 'ver-v1-13');
         const needsV114 = !versions.some(v => v.id === 'ver-v1-14');
-        if (needsV114 || needsV113 || needsV112 || needsV11 || needsV12 || needsV13 || needsV14 || needsV15 || needsV16 || needsV17 || needsV18 || needsV19 || needsV110 || needsV111) {
+        const needsV115 = !versions.some(v => v.id === 'ver-v1-15');
+        if (needsV115 || needsV114 || needsV113 || needsV112 || needsV11 || needsV12 || needsV13 || needsV14 || needsV15 || needsV16 || needsV17 || needsV18 || needsV19 || needsV110 || needsV111) {
           const migrationSnapshot = {
             settings: { ...defaultState.settings, ...(parsed.settings || {}) },
             fillerWords: Array.isArray(parsed.fillerWords) ? [...parsed.fillerWords] : [...DEFAULT_FILLERS],
@@ -3065,8 +3091,13 @@
             v113.status = 'archived';
             versions.unshift(v113);
           }
-          if (needsV114) versions.unshift(buildBuiltinV114Version(migrationSnapshot));
-          activeId = 'ver-v1-14';
+          if (needsV114) {
+            const v114 = buildBuiltinV114Version(JSON.parse(JSON.stringify(migrationSnapshot)));
+            v114.status = 'archived';
+            versions.unshift(v114);
+          }
+          if (needsV115) versions.unshift(buildBuiltinV115Version(migrationSnapshot));
+          activeId = 'ver-v1-15';
         }
 
         return {
@@ -3176,6 +3207,7 @@
       if (viewName === 'train') renderTrainView();
       if (viewName === 'cards') renderCardsReview();
       if (viewName === 'vocab') renderVocabReview();
+      if (viewName === 'lesson') renderLessonView();
       if (viewName === 'trails') renderTrailsView();
       if (viewName === 'words') renderWordsView();
       if (viewName === 'progress') renderProgressView();
@@ -3391,13 +3423,33 @@
     function shuffled(arr) { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
     function exerciseKind(card) {
       const words = card.en.trim().split(/\s+/).length;
-      if (words < 4 || words > 14) return 'type';
-      return Math.random() < 0.5 ? 'type' : 'order';
+      const kind = words < 4 || words > 14 ? 'type' : (Math.random() < 0.5 ? 'type' : 'order');
+      // Réponse de plusieurs mots : 4 propositions au lieu de taper
+      return kind === 'type' && card.target.trim().split(/\s+/).length > 1 ? 'choice' : kind;
+    }
+    // 3 pièges plausibles : d'autres réponses de plusieurs mots du même paquet, puis des autres paquets
+    function choiceOptions(card) {
+      const bad = new Set([card.target, ...(card.alts || [])].map(normAnswer));
+      const multi = (c) => c.target.trim().split(/\s+/).length > 1;
+      const fromDeck = shuffled(CARD_DECKS.find(d => d.id === card.deck).cards.filter(c => c.id !== card.id && multi(c)));
+      const others = shuffled(CARD_DECKS.filter(d => d.id !== card.deck).flatMap(d => d.cards).filter(multi));
+      const picks = [];
+      for (const c of [...fromDeck, ...others]) {
+        const n = normAnswer(c.target);
+        if (bad.has(n)) continue;
+        bad.add(n);
+        // même casse que la réponse (début de phrase ou non)
+        const t = /^[A-Z]/.test(card.target) ? c.target[0].toUpperCase() + c.target.slice(1) : c.target[0].toLowerCase() + c.target.slice(1);
+        picks.push(t);
+        if (picks.length === 3) break;
+      }
+      return shuffled([card.target, ...picks]);
     }
     function makeItem(id) {
       const card = CARDS_BY_ID[id];
       const kind = exerciseKind(card);
       const item = { id, kind, tries: 0 };
+      if (kind === 'choice') item.options = choiceOptions(card);
       if (kind === 'order') {
         const tokens = card.en.trim().split(/\s+/).map((t, i) => ({ t, i }));
         let bank = shuffled(tokens);
@@ -3433,7 +3485,7 @@
     function showCardsPath() { configState.mode = 'cards'; switchView('train'); }
     function openCardsSession(cfg) {
       appState.settings.lastConfig = { mode: 'cards', lang: currentLang() };
-      cardsSession = { ...cfg, total: cfg.items.length, queue: cfg.items, cleared: 0, firstRight: 0, answered: 0, combo: 0, maxCombo: 0, xp: 0, phase: 'question', typed: '', result: null };
+      cardsSession = { ...cfg, errors: [], total: cfg.items.length, queue: cfg.items, cleared: 0, firstRight: 0, answered: 0, combo: 0, maxCombo: 0, xp: 0, phase: 'question', typed: '', result: null };
       document.querySelectorAll('.view-section').forEach(sec => sec.classList.add('hidden'));
       document.getElementById('view-cards').classList.remove('hidden');
       const tabBar = document.getElementById('bottomTabBar'); if (tabBar) tabBar.classList.add('hidden');
@@ -3458,12 +3510,22 @@
       it.bank.push(it.picked.splice(k, 1)[0]);
       renderCardsReview();
     }
+    function pickChoice(k) {
+      const cs = cardsSession;
+      if (!cs || cs.phase !== 'question') return;
+      cs.queue[0].chosen = k;
+      submitCardAnswer();
+    }
     function submitCardAnswer(giveUp = false) {
       const cs = cardsSession;
       if (!cs || cs.phase !== 'question') return;
       const it = cs.queue[0];
       const card = CARDS_BY_ID[it.id];
-      if (it.kind === 'order') {
+      if (it.kind === 'choice') {
+        if (!giveUp && it.chosen === undefined) return;
+        cs.typed = giveUp ? '' : it.options[it.chosen];
+        cs.result = giveUp ? 'wrong' : ([card.target, ...(card.alts || [])].map(normAnswer).includes(normAnswer(cs.typed)) ? 'right' : 'wrong');
+      } else if (it.kind === 'order') {
         if (!giveUp && !it.picked.length) return;
         cs.typed = it.picked.map(x => x.t).join(' ');
         cs.result = giveUp ? 'wrong' : (normAnswer(cs.typed) === normAnswer(card.en) ? 'right' : 'wrong');
@@ -3482,9 +3544,11 @@
         st.states[it.id] = scheduleCard(st.states[it.id], cs.result === 'right' ? 2 : cs.result === 'almost' ? 1 : 0);
         st.daily.reviews += 1;
       }
+      trackResult(st.states[it.id], cs.result === 'right', cs.typed);
+      if (cs.result !== 'right') cs.errors.push({ id: it.id, typed: cs.typed, kind: it.kind, result: cs.result });
       it.tries += 1;
+      cs.cleared += 1;
       if (ok) {
-        cs.cleared += 1;
         if (it.tries === 1) { cs.firstRight += 1; cs.xp += 1; }
         cs.combo += 1; cs.maxCombo = Math.max(cs.maxCombo, cs.combo);
         playCue(cs.combo >= 5 && cs.combo % 5 === 0 ? 'combo' : 'right');
@@ -3500,12 +3564,8 @@
     function continueCardsSession() {
       const cs = cardsSession;
       if (!cs || cs.phase !== 'feedback') return;
-      const it = cs.queue.shift();
-      if (cs.result === 'wrong') {
-        // La phrase ratée revient en fin de leçon, avec un nouvel exercice
-        const retry = makeItem(it.id); retry.tries = it.tries; retry.retry = true;
-        cs.queue.push(retry);
-      }
+      cs.queue.shift();
+      // Pas de nouvel essai : la leçon avance toujours ; les erreurs vont dans le résumé et dans « À travailler »
       cs.typed = ''; cs.result = null;
       if (!cs.queue.length) return finishCardsSession();
       cs.phase = 'question';
@@ -3514,7 +3574,8 @@
     function finishCardsSession() {
       const cs = cardsSession;
       const perfect = cs.firstRight === cs.total;
-      if (cs.kind === 'lesson') {
+      cs.passed = cs.firstRight / cs.total >= 0.6;
+      if (cs.kind === 'lesson' && cs.passed) {
         cs.xp += 2 + (perfect ? 1 : 0);
         const ls = cardsLessons();
         const k = lessonKey(cs.deck, cs.n);
@@ -3595,8 +3656,9 @@
         const deck = CARD_DECKS.find(d => d.id === cs.deck);
         box.innerHTML = `
           <div class="glass-panel rounded-3xl p-8 text-center space-y-4 mt-6">
-            <div class="text-5xl">${cs.perfect ? '🏆' : '🎉'}</div>
-            <h3 class="text-2xl font-extrabold text-white">${cs.kind === 'lesson' ? (cs.perfect ? 'Leçon parfaite !' : 'Leçon terminée !') : 'Révision terminée !'}</h3>
+            <div class="text-5xl">${cs.kind === 'lesson' && !cs.passed ? '💪' : cs.perfect ? '🏆' : '🎉'}</div>
+            <h3 class="text-2xl font-extrabold text-white">${cs.kind === 'lesson' ? (!cs.passed ? 'Leçon à refaire' : cs.perfect ? 'Leçon parfaite !' : 'Leçon terminée !') : 'Entraînement terminé !'}</h3>
+            ${cs.kind === 'lesson' && !cs.passed ? `<p class="text-sm text-amber-200">Il faut au moins 60 % de bonnes réponses pour valider la leçon. Relis tes erreurs ci-dessous et retente-la.</p>` : ''}
             ${deck ? `<p class="text-sm text-zinc-400">${deck.icon} ${escapeHtml(deck.name)} · Leçon ${cs.n}</p>` : ''}
             <div class="grid grid-cols-3 gap-3">
               <div class="p-3 rounded-2xl bg-amber-500/15 border border-amber-500/40"><div class="text-xl font-extrabold text-amber-200">+${cs.xp}</div><div class="text-[11px] text-amber-200">XP</div></div>
@@ -3604,8 +3666,23 @@
               <div class="p-3 rounded-2xl bg-sky-500/15 border border-sky-500/40"><div class="text-xl font-extrabold text-sky-200">${cs.maxCombo}</div><div class="text-[11px] text-sky-200">combo max</div></div>
             </div>
             ${cs.goalReached ? `<p class="text-sm font-bold text-emerald-300">🔥 Objectif du jour atteint ! Série : ${xpStreak()} jour${xpStreak() > 1 ? 's' : ''}</p>` : ''}
+            ${cs.errors.length ? `
+              <div class="text-left space-y-2">
+                <h4 class="text-sm font-extrabold text-white">Tes erreurs (${cs.errors.length})</h4>
+                ${cs.errors.map(er => {
+                  const c = CARDS_BY_ID[er.id]; const z = clozeOf(c);
+                  return `<div class="p-3.5 rounded-2xl bg-card border border-borderSubtle space-y-1.5">
+                    <p class="text-sm text-white">${escapeHtml(z.before)}<strong class="text-emerald-300">${escapeHtml(c.target)}</strong>${escapeHtml(z.after)}</p>
+                    <p class="text-xs text-rose-300">${er.typed ? `Ta réponse : « ${escapeHtml(er.typed)} »` : 'Tu ne savais pas'}${er.result === 'almost' ? ' (presque)' : ''}</p>
+                    <p class="text-xs text-zinc-400 leading-relaxed">💡 ${escapeHtml(c.note)}</p>
+                  </div>`;
+                }).join('')}
+              </div>` : ''}
             ${cardsXpBarHtml()}
-            <button onclick="cardsSession=null; showCardsPath()" class="w-full py-3.5 rounded-2xl bg-indigo-500 text-white font-bold text-sm">Continuer</button>
+            <div class="grid grid-cols-${cs.kind === 'lesson' && !cs.passed ? '2' : '1'} gap-3">
+              ${cs.kind === 'lesson' && !cs.passed ? `<button onclick="startLesson('${cs.deck}', ${cs.n})" class="py-3.5 rounded-2xl bg-amber-500 text-white font-bold text-sm">Refaire</button>` : ''}
+              <button onclick="cardsSession=null; showCardsPath()" class="py-3.5 rounded-2xl bg-indigo-500 text-white font-bold text-sm">Continuer</button>
+            </div>
           </div>`;
         return;
       }
@@ -3625,7 +3702,25 @@
       const tag = `<div class="flex items-center justify-between text-[11px] font-semibold text-zinc-400">
           <span>${deck.icon} ${escapeHtml(deck.name)}</span>${it.retry ? '<span class="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-200">Nouvel essai</span>' : isReview ? '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-200">Révision</span>' : ''}</div>`;
       let body;
-      if (it.kind === 'order') {
+      if (it.kind === 'choice') {
+        const answered = cs.phase !== 'question';
+        body = `
+          ${tag}
+          <h3 class="text-lg font-extrabold text-white">Choisis la bonne réponse</h3>
+          <p class="text-xl font-semibold text-white leading-relaxed">${sentence(!answered
+            ? `<span class="inline-block min-w-[4rem] border-b-2 border-indigo-400 text-indigo-300 text-center">&nbsp;___&nbsp;</span>`
+            : `<strong class="${cs.result === 'wrong' ? 'text-rose-300' : 'text-emerald-300'}">${escapeHtml(card.target)}</strong>`)}</p>
+          <p class="text-sm text-zinc-400 italic">${escapeHtml(card.fr)}</p>
+          <div class="grid grid-cols-1 gap-2.5">
+            ${it.options.map((o, k) => {
+              const isGood = normAnswer(o) === normAnswer(card.target);
+              const cls = !answered ? 'bg-card border-borderSubtle text-white'
+                : isGood ? 'bg-emerald-500/15 border-emerald-500 text-emerald-200'
+                : k === it.chosen ? 'bg-rose-500/15 border-rose-500 text-rose-200' : 'bg-card border-borderSubtle text-zinc-500';
+              return `<button type="button" ${!answered ? `onclick="pickChoice(${k})"` : 'disabled'} class="w-full px-4 py-3.5 rounded-2xl border-2 border-b-4 text-left text-base font-semibold ${cls}">${escapeHtml(o)}</button>`;
+            }).join('')}
+          </div>`;
+      } else if (it.kind === 'order') {
         const tile = (x, k, fn) => `<button type="button" ${cs.phase === 'question' ? `onclick="${fn}(${k})"` : 'disabled'} class="px-3 py-2 rounded-xl bg-card border-2 border-b-4 border-borderSubtle text-white text-base font-semibold active:translate-y-0.5">${escapeHtml(x.t)}</button>`;
         body = `
           ${tag}
@@ -3651,10 +3746,11 @@
             <p id="cardAnswerError" class="hidden text-xs text-rose-300 mt-1.5">Tape une réponse d’abord, ou touche « Je ne sais pas ».</p>
           </div>` : ''}`;
       }
-      let footer;
+      let footer = '';
       if (cs.phase === 'question') {
-        const canCheck = it.kind === 'type' || it.picked.length;
-        footer = `
+        if (it.kind === 'choice') footer = `<button onclick="submitCardAnswer(true)" class="w-full py-3 rounded-2xl bg-card border-2 border-borderSubtle text-zinc-300 font-bold text-sm">Je ne sais pas</button>`;
+        const canCheck = it.kind === 'type' || (it.picked && it.picked.length);
+        if (!footer) footer = `
           <div class="grid grid-cols-[auto_1fr] gap-3 pt-2">
             <button onclick="submitCardAnswer(true)" class="px-4 py-3.5 rounded-2xl bg-card border-2 border-borderSubtle text-zinc-300 font-bold text-sm">Je ne sais pas</button>
             <button onclick="submitCardAnswer()" class="py-3.5 rounded-2xl font-extrabold text-sm border-b-4 ${canCheck ? 'bg-emerald-500 border-emerald-700 text-white' : 'bg-surface border-borderSubtle text-zinc-500'}">Vérifier</button>
@@ -3695,6 +3791,7 @@
       if (!cardsSession || document.getElementById('view-cards').classList.contains('hidden')) return;
       if (e.target && e.target.tagName === 'INPUT') return;
       if (cardsSession.phase === 'feedback' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); continueCardsSession(); }
+      else if (cardsSession.phase === 'question' && cardsSession.queue[0].kind === 'choice' && ['1', '2', '3', '4'].includes(e.key)) pickChoice(Number(e.key) - 1);
       else if (cardsSession.phase === 'question' && e.key === 'Enter') { e.preventDefault(); submitCardAnswer(); }
     });
 
@@ -3835,6 +3932,7 @@
         if (!prev && key.endsWith('>fr')) v.daily.newCount += 1;
         v.states[key] = { ...scheduleCard(prev, grade), intro: (prev && prev.intro) || localDay(), introSession: (prev && prev.introSession) || currentVocabSessionId };
       }
+      if (v.states[key]) trackResult(v.states[key], grade >= 2, vs.typed);
       v.daily.reviews += 1;
       vs.done += 1;
       if (grade === 0) { vs.again += 1; vs.queue.splice(Math.min(vs.queue.length, 3), 0, key); }
@@ -4098,6 +4196,174 @@
         </div>`;
     }
 
+    /* =========================================================================
+       À TRAVAILLER — priorités tirées de toutes les erreurs : Phrases à trou, Cartes, séances orales (coach IA)
+       Une notion ou un mot sort des priorités après 2 réussites d'affilée ;
+       à l'oral, une erreur ou un tic sort quand il ne revient pas sur les 3 dernières séances.
+       ========================================================================= */
+    function trackResult(state, ok, typed) {
+      if (!state) return;
+      if (ok) state.ok = (state.ok || 0) + 1;
+      else { state.errs = (state.errs || 0) + 1; state.ok = 0; state.lastWrong = String(typed || '').slice(0, 80); state.lastErr = localDay(); }
+    }
+    const isWeak = (st) => st && st.errs > 0 && (st.ok || 0) < 2;
+
+    function weakClozeIds() {
+      const st = cardsStore().states;
+      return CARD_DECKS.flatMap(d => d.cards).filter(c => isWeak(st[c.id]))
+        .sort((a, b) => (st[b.id].errs - st[a.id].errs) || String(st[b.id].lastErr).localeCompare(String(st[a.id].lastErr))).map(c => c.id);
+    }
+    function weakVocabKeys() {
+      const st = vocabStore().states;
+      return Object.keys(st).filter(k => isWeak(st[k]) && vocabWordById(k.split('>')[0]))
+        .sort((a, b) => (st[b].errs - st[a].errs) || String(st[b].lastErr).localeCompare(String(st[a].lastErr)));
+    }
+    // Oral : les 3 dernières séances analysées par le coach IA
+    function oralWeakPoints() {
+      const recent = (appState.history || []).filter(h => h.ai).slice(0, 3);
+      const out = { sessions: recent.length, criterion: null, tics: [], errors: [] };
+      if (!recent.length) return out;
+      const names = { fluidite: 'Fluidité', structure: 'Structure', prononciation: 'Prononciation', tics: 'Tics de langage' };
+      const avg = Object.keys(names).map(k => {
+        const vals = recent.map(h => Number(h.ai.criteres && h.ai.criteres[k])).filter(Number.isFinite);
+        return { k, name: names[k], avg: vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 10 };
+      }).sort((a, b) => a.avg - b.avg);
+      if (avg[0].avg < 7) out.criterion = avg[0];
+      // Tics : mots parasites entendus dans les transcriptions (hors shadowing, où l'on répète un texte)
+      const counts = {};
+      (appState.history || []).filter(h => h.mode !== 'shadowing' && h.transcript).slice(0, 3).forEach(h => {
+        (appState.fillerWords || []).forEach(f => {
+          const n = (h.transcript.match(fillerRegex(f)) || []).length;
+          if (n) counts[f] = (counts[f] || 0) + n;
+        });
+      });
+      out.tics = Object.entries(counts).filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]).slice(0, 4);
+      recent.forEach(h => (h.ai.erreurs || []).forEach(e => { if (out.errors.length < 6 && e.probleme) out.errors.push({ ...e, date: h.date, lang: h.lang }); }));
+      return out;
+    }
+    // Les 3 priorités du moment, toutes sources confondues
+    function topPriorities() {
+      const items = [];
+      const oral = oralWeakPoints();
+      if (oral.criterion) items.push({ score: 100 - oral.criterion.avg * 10, icon: '🎙️', title: `${oral.criterion.name} à l’oral`, sub: `${String(Math.round(oral.criterion.avg * 10) / 10).replace('.', ',')}/10 sur tes dernières séances` });
+      if (oral.tics.length) items.push({ score: 40 + oral.tics[0][1], icon: '🗣️', title: `Tic « ${oral.tics[0][0]} »`, sub: `${oral.tics[0][1]} fois sur tes 3 dernières séances` });
+      const cst = cardsStore().states;
+      weakClozeIds().slice(0, 3).forEach(id => { const c = CARDS_BY_ID[id]; items.push({ score: 30 + cst[id].errs * 10, icon: '✍️', title: c.target, sub: `${cst[id].errs} erreur${cst[id].errs > 1 ? 's' : ''} · ${CARD_DECKS.find(d => d.id === c.deck).name}` }); });
+      const vst = vocabStore().states;
+      weakVocabKeys().slice(0, 3).forEach(k => { const [wid, dir] = k.split('>'); const w = vocabWordById(wid); items.push({ score: 25 + vst[k].errs * 10, icon: '🃏', title: dir === 'fr' ? w.en : (w.fr || [])[0], sub: `${vst[k].errs} erreur${vst[k].errs > 1 ? 's' : ''} · ${dir === 'fr' ? 'anglais → français' : 'français → anglais'}` }); });
+      if (oral.errors.length) items.push({ score: 35, icon: '🎙️', title: oral.errors[0].probleme, sub: oral.errors[0].correction ? `→ ${oral.errors[0].correction}` : 'relevé par le coach IA' });
+      return items.sort((a, b) => b.score - a.score);
+    }
+    function renderHomeWeakCard() {
+      const box = document.getElementById('homeWeakCard');
+      if (!box) return;
+      const top = topPriorities().slice(0, 3);
+      if (!top.length) { box.innerHTML = ''; return; }
+      box.innerHTML = `
+        <div class="glass-panel rounded-3xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-extrabold text-white">🎯 À travailler en priorité</h3>
+            <button onclick="switchView('lesson')" class="text-xs font-bold text-indigo-300">Voir mes fiches →</button>
+          </div>
+          <div class="space-y-2">
+            ${top.map(t => `
+              <div class="flex items-start gap-3 p-3 rounded-2xl bg-card border border-borderSubtle">
+                <span class="text-lg leading-none mt-0.5">${t.icon}</span>
+                <div class="min-w-0"><div class="text-sm font-bold text-white truncate">${escapeHtml(t.title)}</div><div class="text-[11px] text-zinc-400 truncate">${escapeHtml(t.sub)}</div></div>
+              </div>`).join('')}
+          </div>
+        </div>`;
+    }
+
+    // Petits entraînements ciblés depuis la page Leçon
+    function startClozeFocus(ids) {
+      const list = (ids && ids.length ? ids : weakClozeIds()).slice(0, 5);
+      if (!list.length) return;
+      openCardsSession({ kind: 'focus', items: list.map(makeItem) });
+    }
+    function startVocabFocus() {
+      const keys = weakVocabKeys().slice(0, 15);
+      if (!keys.length) return;
+      currentVocabSessionId = 's' + Date.now().toString(36);
+      vocabSession = { queue: keys, practice: false, done: 0, right: 0, again: 0, phase: 'question', typed: '', result: null };
+      document.querySelectorAll('.view-section').forEach(sec => sec.classList.add('hidden'));
+      document.getElementById('view-vocab').classList.remove('hidden');
+      window.scrollTo(0, 0);
+      renderVocabReview();
+    }
+
+    function clozeFicheHtml(c, prio) {
+      const st = cardsStore().states[c.id] || {};
+      const z = clozeOf(c);
+      return `
+        <div class="p-4 rounded-2xl bg-card border ${prio ? 'border-rose-500/40' : 'border-borderSubtle'} space-y-2">
+          <div class="flex items-start justify-between gap-2">
+            <div class="text-base font-extrabold text-white">${escapeHtml(c.target)}</div>
+            ${prio ? `<span class="shrink-0 px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-200 text-[10px] font-bold">Prioritaire · ${st.errs} erreur${st.errs > 1 ? 's' : ''}</span>` : st.ok ? '<span class="shrink-0 text-[10px] text-emerald-300 font-bold">✓ acquis</span>' : ''}
+          </div>
+          <p class="text-sm text-zinc-300 leading-relaxed">💡 ${escapeHtml(c.note)}</p>
+          <p class="text-sm text-white">${escapeHtml(z.before)}<strong class="text-indigo-300">${escapeHtml(c.target)}</strong>${escapeHtml(z.after)}</p>
+          <p class="text-xs text-zinc-400 italic">${escapeHtml(c.fr)}</p>
+          ${prio && st.lastWrong ? `<p class="text-xs text-rose-300">Ta dernière réponse : « ${escapeHtml(st.lastWrong)} »</p>` : ''}
+          ${prio ? `<button onclick="startClozeFocus(['${c.id}'])" class="text-xs font-bold text-indigo-300">S’entraîner dessus →</button>` : ''}
+        </div>`;
+    }
+
+    function renderLessonView() {
+      const box = document.getElementById('lessonView');
+      if (!box) return;
+      const oral = oralWeakPoints();
+      const weakIds = weakClozeIds();
+      const vKeys = weakVocabKeys();
+      const vst = vocabStore().states;
+      const section = (title, inner) => `<div class="space-y-3"><h3 class="text-base font-extrabold text-white">${title}</h3>${inner}</div>`;
+      const empty = (t) => `<p class="text-sm text-zinc-500">${t}</p>`;
+
+      const oralHtml = !oral.sessions ? empty('Fais une séance orale avec le coach IA pour voir ici tes points faibles à l’oral.') : `
+        ${oral.criterion ? `<div class="p-4 rounded-2xl bg-card border border-rose-500/40"><div class="flex justify-between gap-2"><span class="text-sm font-extrabold text-white">${oral.criterion.name}</span><span class="text-sm font-bold text-rose-200">${String(Math.round(oral.criterion.avg * 10) / 10).replace('.', ',')}/10</span></div><p class="text-xs text-zinc-400 mt-1">Ton critère le plus faible ${oral.sessions > 1 ? `sur tes ${oral.sessions} dernières séances analysées` : 'sur ta dernière séance analysée'}.</p></div>` : ''}
+        ${oral.tics.length ? `<div class="p-4 rounded-2xl bg-card border border-borderSubtle"><div class="text-sm font-extrabold text-white mb-2">Tics de langage</div><div class="flex flex-wrap gap-2">${oral.tics.map(([f, n]) => `<span class="px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-200 text-xs font-bold">« ${escapeHtml(f)} » × ${n}</span>`).join('')}</div><p class="text-xs text-zinc-400 mt-2">Remplace-les par une courte pause : c’est plus clair et plus posé.</p></div>` : ''}
+        ${oral.errors.map(e => `<div class="p-4 rounded-2xl bg-card border border-borderSubtle space-y-1">
+          ${e.citation ? `<p class="text-xs text-rose-300 line-through">${escapeHtml(e.citation)}</p>` : ''}
+          ${e.correction ? `<p class="text-sm font-bold text-emerald-300">${escapeHtml(e.correction)}</p>` : ''}
+          <p class="text-xs text-zinc-400">${escapeHtml(e.probleme)}</p></div>`).join('')}
+        ${!oral.criterion && !oral.tics.length && !oral.errors.length ? empty('Rien de particulier sur tes dernières séances : continue comme ça.') : ''}`;
+
+      const vocabHtml = !vKeys.length ? empty('Aucun mot à retravailler.') : `
+        <div class="p-4 rounded-2xl bg-card border border-borderSubtle divide-y divide-borderSubtle">
+          ${vKeys.map(k => { const [wid, dir] = k.split('>'); const w = vocabWordById(wid); return `
+            <div class="py-2.5 flex items-start justify-between gap-3">
+              <div class="min-w-0"><div class="text-sm font-bold text-white">${escapeHtml(w.en)} <span class="text-zinc-400 font-normal">= ${escapeHtml((w.fr || []).join(', '))}</span></div>
+              ${w.ex ? `<div class="text-xs text-zinc-400 mt-0.5">${escapeHtml(w.ex)}</div>` : ''}</div>
+              <span class="shrink-0 px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-200 text-[10px] font-bold">${dir === 'fr' ? 'EN→FR' : 'FR→EN'} · ${vst[k].errs}</span>
+            </div>`; }).join('')}
+        </div>
+        <button onclick="startVocabFocus()" class="w-full py-3 rounded-2xl bg-indigo-500 text-white font-bold text-sm">Réviser ces mots (${Math.min(15, vKeys.length)})</button>`;
+
+      const clozeHtml = `
+        ${weakIds.length ? `${weakIds.map(id => clozeFicheHtml(CARDS_BY_ID[id], true)).join('')}
+          <button onclick="startClozeFocus()" class="w-full py-3 rounded-2xl bg-indigo-500 text-white font-bold text-sm">S’entraîner sur mes erreurs (${Math.min(5, weakIds.length)})</button>` : empty('Aucune notion ratée pour l’instant.')}
+        <div class="space-y-2 pt-2">
+          <h4 class="text-sm font-bold text-zinc-300">Toutes les fiches</h4>
+          ${CARD_DECKS.map(d => `
+            <details class="rounded-2xl bg-card border border-borderSubtle">
+              <summary class="px-4 py-3 text-sm font-bold text-white cursor-pointer">${d.icon} ${escapeHtml(d.name)} <span class="text-zinc-500 font-normal">· ${d.cards.length}</span></summary>
+              <div class="px-3 pb-3 space-y-2">${d.cards.map(c => clozeFicheHtml(c, weakIds.includes(c.id))).join('')}</div>
+            </details>`).join('')}
+        </div>`;
+
+      box.innerHTML = `
+        <div class="flex items-center justify-between gap-3">
+          <button onclick="switchView('home')" class="text-xs font-semibold text-zinc-400 hover:text-white">← Accueil</button>
+        </div>
+        <div>
+          <h2 class="text-2xl font-extrabold text-white tracking-tight">🎯 Leçon</h2>
+          <p class="text-sm text-zinc-400 mt-1">Tes points faibles sur tous tes entraînements. Une notion ou un mot sort de la liste quand tu le réussis 2 fois de suite ; à l’oral, quand il ne revient plus sur tes 3 dernières séances.</p>
+        </div>
+        ${section('🎙️ À l’oral', oralHtml)}
+        ${section('✍️ Notions (Phrases à trou)', clozeHtml)}
+        ${section('🃏 Mots (Cartes)', vocabHtml)}`;
+    }
+
     /* ----- Thèmes (Réglages) ----- */
     const THEMES = [
       { id: 'pastel', name: 'Pastel doux', bg: '#f3f0fb', card: '#ffffff', accent: '#8b5cf6', ink: '#2e2650' },
@@ -4183,6 +4449,7 @@
         cb.classList.toggle('hidden', d.xp >= d.goal || (lc && lc.mode === 'cards'));
         cb.textContent = `✍️ Phrases à trou · ${d.xp}/${d.goal} XP aujourd'hui`;
       }
+      renderHomeWeakCard();
       const vb = document.getElementById('homeVocabBtn');
       if (vb) {
         const d = vocabSummary();
@@ -8118,7 +8385,7 @@ Règles :
             customTopics: Array.isArray(parsed.customTopics) ? parsed.customTopics : [],
             completedTrailSteps: Array.isArray(parsed.completedTrailSteps) ? parsed.completedTrailSteps : [],
             history: Array.isArray(parsed.history) ? parsed.history : [],
-            activeVersionId: parsed.activeVersionId || 'ver-v1-14',
+            activeVersionId: parsed.activeVersionId || 'ver-v1-15',
             topicSeen: parsed.topicSeen && typeof parsed.topicSeen === 'object' ? parsed.topicSeen : {},
             versions: Array.isArray(parsed.versions) && parsed.versions.length ? parsed.versions : buildBuiltinVersions()
           };
@@ -8152,7 +8419,7 @@ Règles :
 
       appState = JSON.parse(JSON.stringify(defaultState));
       appState.versions = buildBuiltinVersions();
-      appState.activeVersionId = 'ver-v1-14';
+      appState.activeVersionId = 'ver-v1-15';
       saveState();
       resetConfirmArmed = false;
       btn.textContent = "Réinitialiser";

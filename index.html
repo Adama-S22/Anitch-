@@ -259,7 +259,7 @@
             <span class="w-2 h-2 rounded-full bg-rose-500 rec-dot"></span> Micro actif
           </span>
         </div>
-        <button onclick="abortSession()" class="px-3 py-1.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-card transition">
+        <button onclick="abortSession()" class="hidden px-3 py-1.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-card transition">
           ✕ Quitter la session
         </button>
       </div>
@@ -2523,7 +2523,7 @@
       customTopics: [], // { id, mode, difficulty, text, hint, category }
       completedTrailSteps: [],
       history: [], // { id, date, mode, topic, difficulty, durationSec, ratings, notes, extraInfo }
-      activeVersionId: 'ver-v1-15',
+      activeVersionId: 'ver-v1-16',
       versions: [],
       topicSeen: {},
       cards: { states: {}, daily: { date: '', newCount: 0, reviews: 0 } },
@@ -2869,6 +2869,23 @@
       };
     }
 
+    const V116_CHANGELOG = [
+      'Shadowing : la voix va toujours au bout de sa phrase ; ton tour commence seulement quand elle a fini',
+      'Plus de délai pour répéter : tu touches ✓ OK quand ta phrase est finie ; le chrono indique juste le temps passé',
+      'Nouveaux boutons : ⏮ (1 appui réécouter, 2 appuis phrase précédente), Pause, ✓ OK ; « Quitter » en bas à gauche',
+      'Shadowing et Zero Filler : plus de préparation, écran « Prêt ? » avec la séquence, « Changer » et « Lancer » ; durée = longueur de séquence'
+    ];
+
+    function buildBuiltinV116Version(snapshot) {
+      return {
+        id: 'ver-v1-16', tag: 'v1.16', name: 'Shadowing à ton rythme', status: 'active', locked: true,
+        createdAt: '2026-12-16T12:00:00.000Z', changelog: [...V116_CHANGELOG],
+        modules: ['Shadowing', 'Débat', 'Interview', 'Zero Filler', 'Phrases à trou', 'Cartes', 'Leçon', 'Parcours', 'Progression', 'FR / EN', 'Coach IA', 'Voix Gemini', 'Jeu de rôle', 'Voix open source', 'Séquences longues', 'Thèmes'],
+        snapshot: snapshot || JSON.parse(JSON.stringify(buildBaselineV1Version().snapshot)),
+        htmlArchive: null
+      };
+    }
+
     function buildBuiltinVersions() {
       const v10 = buildBaselineV1Version();
       v10.status = 'archived';
@@ -2900,7 +2917,9 @@
       v113.status = 'archived';
       const v114 = buildBuiltinV114Version();
       v114.status = 'archived';
-      return [buildBuiltinV115Version(), v114, v113, v112, v111, v110, v19, v18, v17, v16, v15, v14, v13, v12, v11, v10];
+      const v115 = buildBuiltinV115Version();
+      v115.status = 'archived';
+      return [buildBuiltinV116Version(), v115, v114, v113, v112, v111, v110, v19, v18, v17, v16, v15, v14, v13, v12, v11, v10];
     }
 
     let appState = loadState();
@@ -2963,7 +2982,7 @@
         if (!raw) {
           const fresh = JSON.parse(JSON.stringify(defaultState));
           fresh.versions = buildBuiltinVersions();
-          fresh.activeVersionId = 'ver-v1-15';
+          fresh.activeVersionId = 'ver-v1-16';
           return fresh;
         }
         const parsed = JSON.parse(raw);
@@ -2991,7 +3010,8 @@
         const needsV113 = !versions.some(v => v.id === 'ver-v1-13');
         const needsV114 = !versions.some(v => v.id === 'ver-v1-14');
         const needsV115 = !versions.some(v => v.id === 'ver-v1-15');
-        if (needsV115 || needsV114 || needsV113 || needsV112 || needsV11 || needsV12 || needsV13 || needsV14 || needsV15 || needsV16 || needsV17 || needsV18 || needsV19 || needsV110 || needsV111) {
+        const needsV116 = !versions.some(v => v.id === 'ver-v1-16');
+        if (needsV116 || needsV115 || needsV114 || needsV113 || needsV112 || needsV11 || needsV12 || needsV13 || needsV14 || needsV15 || needsV16 || needsV17 || needsV18 || needsV19 || needsV110 || needsV111) {
           const migrationSnapshot = {
             settings: { ...defaultState.settings, ...(parsed.settings || {}) },
             fillerWords: Array.isArray(parsed.fillerWords) ? [...parsed.fillerWords] : [...DEFAULT_FILLERS],
@@ -3072,8 +3092,13 @@
             v114.status = 'archived';
             versions.unshift(v114);
           }
-          if (needsV115) versions.unshift(buildBuiltinV115Version(migrationSnapshot));
-          activeId = 'ver-v1-15';
+          if (needsV115) {
+            const v115 = buildBuiltinV115Version(JSON.parse(JSON.stringify(migrationSnapshot)));
+            v115.status = 'archived';
+            versions.unshift(v115);
+          }
+          if (needsV116) versions.unshift(buildBuiltinV116Version(migrationSnapshot));
+          activeId = 'ver-v1-16';
         }
 
         return {
@@ -4560,6 +4585,7 @@
 
     function renderSessionConfigPanel() {
       const meta = MODES_META[configState.mode];
+      if (configState.mode === 'shadowing' && ![60, 120, 180].includes(configState.speakTime)) configState.speakTime = configState.speakTime < 90 ? 60 : configState.speakTime < 150 ? 120 : 180;
       const panel = document.getElementById('sessionConfigPanel');
       if (configState.mode === 'cards') { panel.innerHTML = cardsConfigPanelHtml(); return; }
       if (configState.mode === 'vocab') { panel.innerHTML = vocabPanelHtml(); return; }
@@ -4680,8 +4706,8 @@
             </div>
             <p class="text-[11px] text-zinc-500 mt-1.5">Débit naturel à l'oral : environ 130 à 150 mots par minute.</p>
           </div>` : ''}
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 ${configState.shadowMode === 'phrase' ? '' : 'hidden'}">
-            <div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 ${configState.shadowMode === 'phrase' ? '' : 'hidden'}">
+            <div class="hidden">
               <label class="block text-xs font-semibold text-zinc-300 mb-2">Temps pour répéter chaque phrase</label>
               <div class="grid grid-cols-4 gap-1.5">
                 ${['auto', 3, 5, 8].map(v => `
@@ -4746,8 +4772,8 @@
             </div>
           </div>
 
-          <!-- Temps de préparation -->
-          <div>
+          <!-- Temps de préparation (pas pour le Shadowing ni Zero Filler : on lance quand on est prêt) -->
+          <div class="${['shadowing', 'zerofiller'].includes(configState.mode) ? 'hidden' : ''}">
             <label class="block text-xs font-semibold text-zinc-300 mb-2">Temps de préparation</label>
             <div class="grid grid-cols-5 gap-1.5">
               ${prepChoices.map(sec => `
@@ -4760,9 +4786,19 @@
             </div>
           </div>
 
-          <!-- Temps de parole -->
+          <!-- Temps de parole (Shadowing : longueur de la séquence, sans limite de temps) -->
           <div>
-            <label class="block text-xs font-semibold text-zinc-300 mb-2">Durée de prise de parole</label>
+            <label class="block text-xs font-semibold text-zinc-300 mb-2">${configState.mode === 'shadowing' ? 'Longueur de la séquence' : 'Durée de prise de parole'}</label>
+            ${configState.mode === 'shadowing' ? `
+            <div class="grid grid-cols-3 gap-1.5">
+              ${[[60, 'Courte'], [120, 'Moyenne'], [180, 'Longue']].map(([sec, label]) => `
+                <button type="button" onclick="configState.speakTime=${sec}; renderSessionConfigPanel();" class="py-2 px-1 rounded-xl text-xs font-semibold border transition ${
+                  configState.speakTime === sec
+                    ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300'
+                    : 'bg-card border-borderSubtle text-zinc-400 hover:text-white'
+                }">${label}</button>`).join('')}
+            </div>
+            <p class="text-[11px] text-zinc-500 mt-1.5">Pas de limite de temps : la voix finit sa phrase, puis tu touches OK quand tu as fini la tienne.</p>` : `
             <div class="grid grid-cols-5 gap-1.5">
               ${speakChoices.map(sec => `
                 <button type="button" onclick="configState.speakTime=${sec}; renderSessionConfigPanel();" class="py-2 px-1 rounded-xl text-xs font-semibold border transition ${
@@ -4771,7 +4807,7 @@
                     : 'bg-card border-borderSubtle text-zinc-400 hover:text-white'
                 }">${formatDuration(sec)}</button>
               `).join('')}
-            </div>
+            </div>`}
           </div>
         </div>
 
@@ -5140,13 +5176,16 @@
       }
 
       const payload = pickExerciseForSession();
+      // Shadowing et Zero Filler : pas de préparation chronométrée, un écran « Prêt ? » (séquence + Changer + Lancer)
+      const readyFirst = ['shadowing', 'zerofiller'].includes(configState.mode);
       activeSession = {
         mode: configState.mode,
         difficulty: configState.difficulty,
-        prepTotal: configState.prepTime,
+        ready: readyFirst,
+        prepTotal: readyFirst ? 0 : configState.prepTime,
         speakTotal: configState.speakTime,
-        phase: configState.prepTime > 0 ? 'PREP' : 'SPEAK',
-        remaining: configState.prepTime > 0 ? configState.prepTime : configState.speakTime,
+        phase: readyFirst || configState.prepTime > 0 ? 'PREP' : 'SPEAK',
+        remaining: readyFirst ? 0 : configState.prepTime > 0 ? configState.prepTime : configState.speakTime,
         paused: false,
         spokenSeconds: 0,
         hintShown: false,
@@ -5179,8 +5218,10 @@
       // Si pas de préparation, démarrer directement la phase de parole + micro
       if (activeSession.phase === 'SPEAK') {
         await beginSpeakingPhase();
-      } else {
+      } else if (!activeSession.ready) {
         startCountdownLoop();
+      } else {
+        updateTimerVisuals();
       }
     }
 
@@ -5190,9 +5231,13 @@
 
       timerInterval = setInterval(async () => {
         if (!activeSession || activeSession.paused) return;
-        // Shadowing (phrase par phrase, jeu de rôle) : le chrono ne tourne que pendant TON temps de parole
-        if (activeSession.phase === 'SPEAK' && activeSession.mode === 'shadowing'
-            && ['listen', 'theirs'].includes(activeSession.payload.linePhase)) return;
+        // Shadowing : pas de limite de temps, le chrono indique seulement le temps passé sur l'exercice
+        if (activeSession.phase === 'SPEAK' && activeSession.mode === 'shadowing') {
+          activeSession.spokenSeconds += 1;
+          updateLiveWpm();
+          updateTimerVisuals();
+          return;
+        }
 
         activeSession.remaining -= 1;
         if (activeSession.phase === 'SPEAK') {
@@ -5242,6 +5287,19 @@
 
     function updateTimerVisuals() {
       if (!activeSession) return;
+      const countUp = activeSession.mode === 'shadowing' && activeSession.phase === 'SPEAK';
+      const tw = document.getElementById('timerWrap');
+      if (tw) tw.classList.toggle('hidden', !!activeSession.ready && activeSession.phase === 'PREP');
+      const sub = document.getElementById('timerSubLabel');
+      if (sub) sub.textContent = countUp ? 'écoulé' : 'secondes';
+      if (countUp) {
+        const el = activeSession.spokenSeconds;
+        document.getElementById('timerDisplay').textContent = `${Math.floor(el / 60)}:${String(el % 60).padStart(2, '0')}`;
+        const ring = document.getElementById('timerRing');
+        ring.style.strokeDashoffset = 0;
+        ring.style.stroke = 'rgb(var(--c-indigo-500))';
+        return;
+      }
       const total = activeSession.phase === 'PREP' ? activeSession.prepTotal : activeSession.speakTotal;
       const rem = Math.max(0, activeSession.remaining);
       const mins = Math.floor(rem / 60);
@@ -5261,15 +5319,16 @@
 
       const phaseLabel = document.getElementById('sessionPhaseLabel');
       if (phase === 'PREP') {
-        phaseLabel.textContent = mode === 'shadowing' ? 'PRÉPARATION — LISEZ L’EXTRAIT' : 'PRÉPARATION — STRUCTUREZ VOS IDÉES';
+        phaseLabel.textContent = activeSession.ready ? (mode === 'shadowing' ? 'PRÊT ? VOICI TA SÉQUENCE' : 'PRÊT ? VOICI TON SUJET')
+          : mode === 'shadowing' ? 'PRÉPARATION — LISEZ L’EXTRAIT' : 'PRÉPARATION — STRUCTUREZ VOS IDÉES';
         phaseLabel.className = 'text-xs font-extrabold uppercase tracking-[0.2em] text-amber-400';
       } else {
         phaseLabel.textContent = mode === 'shadowing'
-          ? (payload.linePhase === 'mine' ? '🎭 À TOI — TA RÉPLIQUE'
+          ? (payload.linePhase === 'mine' ? '🎭 À TOI — TA RÉPLIQUE, PUIS OK'
             : payload.linePhase === 'theirs' ? '👂 ÉCOUTE TON PARTENAIRE'
             : payload.linePhase === 'simul' ? '🗣️ PARLEZ EN MÊME TEMPS QUE LA VOIX'
             : payload.linePhase === 'prompteur' ? '📜 LISEZ À VOIX HAUTE'
-            : payload.linePhase === 'listen' ? '🔊 ÉCOUTEZ LA PHRASE' : '🎙️ À VOUS — RÉPÉTEZ')
+            : payload.linePhase === 'listen' ? '🔊 ÉCOUTEZ LA PHRASE' : '🎙️ À VOUS — RÉPÉTEZ, PUIS OK')
           : 'PRISE DE PAROLE EN COURS — À VOUS';
         phaseLabel.className = 'text-xs font-extrabold uppercase tracking-[0.2em] text-emerald-400';
       }
@@ -5314,18 +5373,21 @@
       const tl = document.getElementById('timerSubLabel');
       if (tl) tl.classList.toggle('hidden', scrolling);
       document.getElementById('sessionPromptSubtitle').classList.toggle('hidden', scrolling);
+      if (mode === 'shadowing' && phase === 'SPEAK') document.getElementById('sessionPromptSubtitle').classList.add('hidden');
       if (scrolling) {
-        titleEl.textContent = payload.title;
-        document.getElementById('sessionPromptSubtitle').textContent = payload.source;
+        // Le nom de la séquence n'apparaît qu'avant de lancer
+        titleEl.textContent = '';
+        titleEl.classList.add('hidden');
       } else if (mode === 'shadowing' && phase === 'SPEAK') {
+        titleEl.classList.remove('hidden');
         const line = payload.lines[payload.lineIndex] || { t: '' };
         const hidden = payload.transcriptMode === 'listen-first' && payload.linePhase === 'listen';
         const speaker = line.s ? `<span class="block text-xs font-bold uppercase tracking-wider text-violet-300 mb-1">${escapeHtml(line.s)}</span>` : '';
         titleEl.innerHTML = hidden
           ? `${speaker}<span class="italic text-zinc-500 text-lg">[Écoutez d'abord… le texte apparaît à votre tour]</span>`
           : `${speaker}<span class="animate-fadeIn inline-block">${escapeHtml(line.t)}</span>`;
-        document.getElementById('sessionPromptSubtitle').textContent = `${payload.title} — ${payload.source}`;
       } else {
+        titleEl.classList.remove('hidden');
         titleEl.textContent = payload.title;
         document.getElementById('sessionPromptSubtitle').textContent = payload.subtitle;
       }
@@ -5358,7 +5420,7 @@
               <span class="text-zinc-400">Phrase <strong class="text-white">${payload.lineIndex + 1}</strong> / ${payload.lines.length} · Extrait ${payload.scriptsDone + 1}</span>
               <span class="px-2.5 py-1 rounded-lg font-bold ${isSimul ? 'bg-indigo-500/20 text-indigo-300' : 'bg-emerald-500/20 text-emerald-300'}">${isRole ? (payload.linePhase === 'mine' ? '🎭 À toi !' : `👂 ${escapeHtml((payload.lines[payload.lineIndex] || {}).s || '')}`) : isSimul ? '🗣️ Simultané' : `📜 ${configState.shadowPrompterWpm} mots/min`}</span>
             </div>
-            ${!isSimul ? `<div class="w-full h-1.5 bg-obsidian rounded-full overflow-hidden"><div id="lineProgressBar" class="h-full rounded-full bg-emerald-400" style="width:${pct}%"></div></div>` : ''}
+            ${payload.linePhase === 'prompteur' ? `<div class="w-full h-1.5 bg-obsidian rounded-full overflow-hidden"><div id="lineProgressBar" class="h-full rounded-full bg-emerald-400" style="width:${pct}%"></div></div>` : ''}
             <div id="scrollTextBox" class="relative max-h-72 overflow-y-auto text-left space-y-3 py-2 scroll-smooth">
               ${payload.lines.map((l, i) => {
                 const cur = i === payload.lineIndex;
@@ -5371,14 +5433,7 @@
               }).join('')}
             </div>
             ${(payload.lines[payload.lineIndex] || {}).f ? `<p class="text-xs text-amber-200/90">🎯 ${escapeHtml(payload.lines[payload.lineIndex].f)}</p>` : ''}
-            ${payload.linePhase === 'mine' ? `
-              <button type="button" onclick="advanceShadowLine(1)" class="w-full py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-obsidian font-bold text-sm">✓ J'ai fini ma réplique</button>` : ''}
-            ${payload.linePhase === 'theirs' ? `<p class="text-[11px] text-zinc-500">⏸ Le chrono s'arrête pendant que ton partenaire parle : seul ton temps de parole compte.</p>` : ''}
-            <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
-              <button type="button" onclick="advanceShadowLine(-1)" class="px-3 py-2 rounded-xl bg-surface border border-borderSubtle text-xs font-semibold text-zinc-300 hover:text-white">⏮ Précédente</button>
-              <button type="button" onclick="replayShadowLine()" class="px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-bold">🔁 Reprendre la phrase</button>
-              <button type="button" onclick="advanceShadowLine(1)" class="px-3 py-2 rounded-xl bg-surface border border-borderSubtle text-xs font-semibold text-zinc-300 hover:text-white">Suivante ⏭</button>
-            </div>
+            ${payload.linePhase === 'mine' ? `<p class="text-xs font-semibold text-emerald-300">🎭 Prends ton temps, puis touche ✓ OK.</p>` : ''}
             <div class="flex items-center justify-center gap-1.5">
               <span class="text-[11px] text-zinc-400 mr-1">Vitesse :</span>
               ${isSimul || isRole
@@ -5405,19 +5460,13 @@
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span class="text-zinc-400">Phrase <strong class="text-white">${payload.lineIndex + 1}</strong> / ${payload.lines.length} · Extrait ${payload.scriptsDone + 1} · ${payload.linesDone} répétée${payload.linesDone > 1 ? 's' : ''}</span>
               <span class="px-2.5 py-1 rounded-lg font-bold ${isRepeat ? 'bg-emerald-500/20 text-emerald-300' : 'bg-indigo-500/20 text-indigo-300'}">
-                ${isRepeat ? `🎙️ À vous · <span id="lineCountdown">${Math.ceil(Math.max(0, payload.lineRemainingMs) / 1000)} s</span>` : '🔊 Écoutez…'}
+                ${isRepeat ? '🎙️ À vous, puis ✓ OK' : '🔊 Écoutez…'}
               </span>
-            </div>
-            <div class="w-full h-2 bg-obsidian rounded-full overflow-hidden">
-              <div id="lineProgressBar" class="h-full rounded-full ${isRepeat ? 'bg-emerald-400' : 'bg-indigo-500/60'}" style="width:${pct}%"></div>
             </div>
             ${line.f ? `<p class="text-xs text-amber-200/90">🎯 ${escapeHtml(line.f)}</p>` : ''}
             ${prev ? `<p class="text-xs text-zinc-500 text-left line-clamp-1">↑ ${prev.s ? escapeHtml(prev.s) + ' : ' : ''}${escapeHtml(prev.t)}</p>` : ''}
             ${configState.shadowShowNext && next ? `<p class="text-xs text-zinc-400 text-left line-clamp-1">↓ Ensuite : ${next.s ? escapeHtml(next.s) + ' : ' : ''}${escapeHtml(next.t)}</p>` : ''}
             <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
-              <button type="button" onclick="advanceShadowLine(-1)" class="px-3 py-2 rounded-xl bg-surface border border-borderSubtle text-xs font-semibold text-zinc-300 hover:text-white">⏮ Précédente</button>
-              <button type="button" onclick="replayShadowLine()" class="px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-bold">🔁 Réécouter</button>
-              <button type="button" onclick="advanceShadowLine(1)" class="px-3 py-2 rounded-xl bg-surface border border-borderSubtle text-xs font-semibold text-zinc-300 hover:text-white">Suivante ⏭</button>
               <button type="button" onclick="toggleShadowingTranscript()" class="px-3 py-2 rounded-xl bg-surface border border-borderSubtle text-xs font-semibold text-zinc-300 hover:text-white">
                 ${payload.transcriptMode === 'listen-first' ? '👁️ Texte toujours visible' : '🙈 Écouter d’abord'}
               </button>
@@ -5494,7 +5543,16 @@
 
       // Boutons de contrôle en bas de carte
       const controls = document.getElementById('sessionControls');
-      if (phase === 'PREP') {
+      if (phase === 'PREP' && activeSession.ready) {
+        controls.innerHTML = `
+          <div class="w-full space-y-3">
+            <div class="grid grid-cols-2 gap-3">
+              <button type="button" onclick="rerollSessionTopic()" class="py-3.5 rounded-2xl bg-card hover:bg-cardHover border border-borderSubtle text-sm font-bold text-zinc-200 transition">🎲 ${mode === 'shadowing' ? 'Changer de séquence' : 'Changer de sujet'}</button>
+              <button type="button" onclick="beginSpeakingPhase()" class="py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-white font-extrabold text-sm shadow-lg shadow-emerald-500/20 transition">▶ Lancer</button>
+            </div>
+            <button type="button" onclick="abortSession()" class="text-xs font-semibold text-zinc-400 hover:text-white">✕ Quitter</button>
+          </div>`;
+      } else if (phase === 'PREP') {
         controls.innerHTML = `
           <button type="button" onclick="rerollSessionTopic()" class="px-4 py-2.5 rounded-xl bg-card hover:bg-cardHover border border-borderSubtle text-xs font-semibold text-zinc-200 transition">
             🎲 Autre sujet
@@ -5522,9 +5580,21 @@
           `;
         }
 
-        controls.innerHTML = `
-          <button type="button" onclick="togglePauseSession()" class="px-4 py-2.5 rounded-xl bg-card hover:bg-cardHover border border-borderSubtle text-xs font-semibold text-zinc-200 transition">
-            ${activeSession.paused ? '▶ Reprendre' : '⏸ Pause'}
+        if (mode === 'shadowing') {
+          controls.innerHTML = `
+            <div class="w-full space-y-3">
+              <div class="grid grid-cols-3 gap-3 items-center">
+                <button type="button" onclick="shadowPrevTap()" class="py-3.5 rounded-2xl bg-card hover:bg-cardHover border border-borderSubtle text-sm font-bold text-zinc-200 transition" title="1 appui : réécouter · 2 appuis : phrase précédente"><svg viewBox="0 0 24 24" class="w-6 h-6 mx-auto" fill="currentColor" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg><span class="block text-[10px] font-semibold text-zinc-400">1× réécouter · 2× précédente</span></button>
+                <button type="button" onclick="togglePauseSession()" class="py-3.5 rounded-2xl bg-card hover:bg-cardHover border border-borderSubtle text-sm font-bold text-zinc-200 transition">${activeSession.paused ? '<svg viewBox="0 0 24 24" class="w-6 h-6 mx-auto" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>' : '<svg viewBox="0 0 24 24" class="w-6 h-6 mx-auto" fill="currentColor" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>'}<span class="block text-[10px] font-semibold text-zinc-400">${activeSession.paused ? 'Reprendre' : 'Pause'}</span></button>
+                <button type="button" onclick="shadowOk()" class="py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-white text-sm font-extrabold shadow-lg shadow-emerald-500/20 transition">✓ OK<span class="block text-[10px] font-semibold text-white/80">phrase suivante</span></button>
+              </div>
+              <div class="flex justify-start">
+                <button type="button" onclick="abortSession()" class="px-3 py-2 rounded-xl text-xs font-semibold text-zinc-400 hover:text-white hover:bg-card transition">✕ Quitter la session</button>
+              </div>
+            </div>`;
+        } else controls.innerHTML = `
+          <button type="button" onclick="abortSession()" class="px-4 py-2.5 rounded-xl bg-card hover:bg-cardHover border border-borderSubtle text-xs font-semibold text-zinc-300 transition">
+            ✕ Quitter
           </button>
           <button type="button" onclick="toggleSessionHint()" class="px-4 py-2.5 rounded-xl bg-card hover:bg-cardHover border border-borderSubtle text-xs font-semibold text-amber-300 transition">
             💡 Indice
@@ -5541,7 +5611,7 @@
         shortcuts.innerHTML = phase === 'PREP'
           ? 'Raccourcis : <kbd>Espace</kbd> parler maintenant · <kbd>N</kbd> autre sujet · <kbd>H</kbd> indice'
           : (mode === 'shadowing'
-              ? 'Raccourcis : <kbd>Espace</kbd> pause · <kbd>→</kbd> suivante · <kbd>←</kbd> précédente · <kbd>R</kbd> réécouter'
+              ? 'Raccourcis : <kbd>Entrée</kbd> OK · <kbd>Espace</kbd> pause · <kbd>R</kbd> réécouter · <kbd>←</kbd> précédente'
               : mode === 'zerofiller'
               ? 'Raccourcis : <kbd>Espace</kbd> +1 tic · <kbd>P</kbd> pause · <kbd>H</kbd> indice'
               : 'Raccourcis : <kbd>Espace</kbd> ou <kbd>P</kbd> pause · <kbd>H</kbd> indice');
@@ -5628,7 +5698,7 @@
       } else if (e.key === 'n' || e.key === 'N') {
         rerollSessionTopic();
       } else if (activeSession.mode === 'shadowing' && activeSession.phase === 'SPEAK') {
-        if (e.key === 'ArrowRight') { e.preventDefault(); advanceShadowLine(1); }
+        if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); shadowOk(); }
         else if (e.key === 'ArrowLeft') { e.preventDefault(); advanceShadowLine(-1); }
         else if (e.key === 'r' || e.key === 'R') replayShadowLine();
       }
@@ -5691,10 +5761,8 @@
         const mine = line.s === p.myRole;
         if (log.length && log[log.length - 1] === line.t) log[log.length - 1] = `${mine ? '[TOI]' : '[' + line.s + ']'} ${line.t}`;
         if (mine) {
-          // À toi : temps pour dire ta réplique
+          // À toi : pas de délai, tu touches OK quand ta réplique est finie
           p.linePhase = 'mine';
-          p.repeatMs = Math.max(3500, Math.round(estimateSpeechMs(line.t, 1) * 1.6 + 1800));
-          p.lineRemainingMs = p.repeatMs;
           playCue('tick');
           renderActiveSessionUI();
         } else {
@@ -5765,8 +5833,7 @@
     function beginShadowRepeat() {
       if (!activeSession) return;
       const p = activeSession.payload;
-      p.linePhase = 'repeat';
-      p.lineRemainingMs = p.repeatMs;
+      p.linePhase = 'repeat'; // pas de délai : la phrase suivante arrive quand tu touches OK
       playCue('tick');
       renderActiveSessionUI();
     }
@@ -5787,12 +5854,38 @@
 
     function replayShadowLine() {
       if (!activeSession || activeSession.mode !== 'shadowing' || activeSession.phase !== 'SPEAK') return;
-      startShadowLine(activeSession.payload.lineIndex);
+      const p = activeSession.payload;
+      // Jeu de rôle, à toi de parler : on réécoute la dernière réplique du partenaire sans changer de tour
+      if (p.linePhase === 'mine' && p.lineIndex > 0) {
+        p.listenToken = (p.listenToken || 0) + 1;
+        playLineVoice(p, p.lines[p.lineIndex - 1], () => {});
+        return;
+      }
+      startShadowLine(p.lineIndex);
+    }
+    // ⏮ : 1 appui = réécouter la voix, 2 appuis rapprochés = phrase précédente
+    let prevTapTimer = null;
+    function shadowPrevTap() {
+      if (prevTapTimer) { clearTimeout(prevTapTimer); prevTapTimer = null; advanceShadowLine(-1); return; }
+      prevTapTimer = setTimeout(() => { prevTapTimer = null; replayShadowLine(); }, 380);
+    }
+    // ✓ OK : valide ta phrase et passe à la suivante
+    function shadowOk() {
+      if (!activeSession || activeSession.mode !== 'shadowing' || activeSession.phase !== 'SPEAK') return;
+      if (activeSession.paused) togglePauseSession();
+      advanceShadowLine(1);
+    }
+    function isVoicePlaying() {
+      const vp = typeof voicePlayer !== 'undefined' ? voicePlayer : null;
+      if (vp && !vp.paused && !vp.ended && vp.currentTime > 0) return true;
+      return !!(window.speechSynthesis && window.speechSynthesis.speaking);
     }
 
     function shadowTick() {
       if (!activeSession || activeSession.mode !== 'shadowing' || activeSession.phase !== 'SPEAK' || activeSession.paused) return;
       const p = activeSession.payload;
+      // Filet de sécurité seulement si la voix ne démarre jamais : tant qu'elle parle, on ne coupe pas
+      if (['listen', 'simul', 'theirs'].includes(p.linePhase) && isVoicePlaying()) p.listenDeadline = Math.max(p.listenDeadline || 0, Date.now() + 2000);
       if (p.linePhase === 'listen' && p.listenDeadline && Date.now() > p.listenDeadline) {
         beginShadowRepeat();
         return;
@@ -5801,7 +5894,7 @@
         if (p.listenDeadline && Date.now() > p.listenDeadline) advanceShadowLine(1);
         return;
       }
-      if (p.linePhase !== 'repeat' && p.linePhase !== 'prompteur' && p.linePhase !== 'mine') return;
+      if (p.linePhase !== 'prompteur') return;
       p.lineRemainingMs -= 100;
       const bar = document.getElementById('lineProgressBar');
       const lbl = document.getElementById('lineCountdown');
@@ -8387,7 +8480,7 @@ Règles :
             customTopics: Array.isArray(parsed.customTopics) ? parsed.customTopics : [],
             completedTrailSteps: Array.isArray(parsed.completedTrailSteps) ? parsed.completedTrailSteps : [],
             history: Array.isArray(parsed.history) ? parsed.history : [],
-            activeVersionId: parsed.activeVersionId || 'ver-v1-15',
+            activeVersionId: parsed.activeVersionId || 'ver-v1-16',
             topicSeen: parsed.topicSeen && typeof parsed.topicSeen === 'object' ? parsed.topicSeen : {},
             versions: Array.isArray(parsed.versions) && parsed.versions.length ? parsed.versions : buildBuiltinVersions()
           };
@@ -8421,7 +8514,7 @@ Règles :
 
       appState = JSON.parse(JSON.stringify(defaultState));
       appState.versions = buildBuiltinVersions();
-      appState.activeVersionId = 'ver-v1-15';
+      appState.activeVersionId = 'ver-v1-16';
       saveState();
       resetConfirmArmed = false;
       btn.textContent = "Réinitialiser";

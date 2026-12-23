@@ -195,6 +195,129 @@ def split_pcm(samples, rate, texts):
 FORMAT = {}  # format de requête qui marche, par type (multi / single)
 
 
+# ---------------------------------------------------------------- alignement (Whisper)
+# Gemini enregistre une séquence d'un seul bloc. Pour la découper phrase par phrase sans décalage,
+# on fait reconnaître les mots (avec leurs horaires) par Whisper, puis on coupe entre le dernier mot
+# d'une phrase et le premier de la suivante. Si l'alignement n'est pas sûr, la voix Gemini n'est pas gardée.
+_whisper = None
+
+
+def whisper_model():
+    global _whisper
+    if _whisper is None:
+        from faster_whisper import WhisperModel
+        _whisper = WhisperModel(os.environ.get("WHISPER_MODEL", "small"), device="cpu", compute_type="int8")
+    return _whisper
+
+
+def norm_word(w):
+    import unicodedata, re
+    w = unicodedata.normalize("NFD", w.lower())
+    w = "".join(c for c in w if unicodedata.category(c) != "Mn").replace("’", "'")
+    return re.sub(r"[^a-z0-9']", "", w)
+
+
+def text_words(t):
+    return [x for x in (norm_word(w) for w in t.split()) if x]
+
+
+def align_pcm(samples, rate, texts, lang):
+    """Renvoie (morceaux, rapport) ou (None, raison) si l'alignement n'est pas fiable."""
+    import difflib
+    with tempfile.TemporaryDirectory() as tmp:
+        wav = Path(tmp) / "full.wav"
+        write_wav(wav, samples, rate)
+        segs, _ = whisper_model().transcribe(str(wav), language=lang, word_timestamps=True, beam_size=5,
+                                             condition_on_previous_text=False, vad_filter=False)
+        asr = [(norm_word(w.word), w.start, w.end) for sg in segs for w in (sg.words or []) if norm_word(w.word)]
+    ref, owner = [], []
+    for i, t in enumerate(texts):
+        for w in text_words(t):
+            ref.append(w); owner.append(i)
+    if not asr or not ref:
+        return None, "aucun mot reconnu"
+    sm = difflib.SequenceMatcher(a=ref, b=[a[0] for a in asr], autojunk=False)
+    match = {}
+    for blk in sm.get_matching_blocks():
+        for k in range(blk.size):
+            match[blk.a + k] = blk.b + k
+    ratio = len(match) / len(ref)
+    # Mots reconnus par phrase : premier et dernier mot apparié
+    per = []
+    for i in range(len(texts)):
+        idx = [j for j in range(len(ref)) if owner[j] == i and j in match]
+        n = sum(1 for j in range(len(ref)) if owner[j] == i)
+        per.append((idx, n))
+    weak = [i for i, (idx, n) in enumerate(per) if n and len(idx) / n < (0.34 if n <= 3 else 0.5)]
+    if ratio < 0.7 or len(weak) > max(1, len(texts) // 8):
+        return None, f"alignement incertain ({round(ratio * 100)} % des mots, phrases douteuses : {weak[:5]})"
+    total = len(samples) / rate
+    cuts = []
+    for i in range(len(texts) - 1):
+        # fin du dernier mot apparié de la phrase i (ou d'avant), début du 1er mot apparié de i+1 (ou d'après)
+        end = next((asr[match[j]][2] for j in range(len(ref) - 1, -1, -1) if owner[j] <= i and j in match), None)
+        start = next((asr[match[j]][1] for j in range(len(ref)) if owner[j] >= i + 1 and j in match), None)
+        if end is None or start is None or start < end - 0.05:
+            return None, f"frontière impossible entre les phrases {i + 1} et {i + 2}"
+        cuts.append((end + start) / 2)
+    if any(b <= a + 0.25 for a, b in zip([0] + cuts, cuts + [total])):
+        return None, "phrase trop courte après découpe"
+    # Ajuste chaque coupe sur le point le plus silencieux à ±120 ms
+    frame = int(rate * 0.01)
+    def quietest(t):
+        c = int(t * rate)
+        lo, hi = max(0, c - int(0.12 * rate)), min(len(samples), c + int(0.12 * rate))
+        best, bi = None, c
+        for x in range(lo, max(lo + 1, hi - frame), frame):
+            e = float(np.abs(samples[x:x + frame].astype(np.float32)).mean())
+            if best is None or e < best:
+                best, bi = e, x + frame // 2
+        return bi
+    bounds = [0] + [quietest(c) for c in cuts] + [len(samples)]
+    pieces = [samples[bounds[i]:bounds[i + 1]] for i in range(len(texts))]
+    return pieces, f"{round(ratio * 100)} % des mots alignés"
+
+
+def read_audio(path, rate=24000):
+    out = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(path), "-f", "s16le", "-ac", "1", "-ar", str(rate), "-"],
+                         check=True, capture_output=True).stdout
+    return np.frombuffer(out, dtype="<i2")
+
+
+def realign(manifest, index):
+    """Redécoupe les voix Gemini déjà rangées (découpées aux silences) avec Whisper."""
+    scripts = {s["id"]: s for s in manifest["scripts"]}
+    ok = ko = 0
+    for sid, entry in index.items():
+        sc = scripts.get(sid)
+        if not sc or not entry.get("gm") or entry.get("gmOk"):
+            continue
+        files = entry["gm"]
+        if not all((VOICES / f).exists() for f in files) or len(files) != len(sc["lines"]):
+            entry.pop("gm", None); ko += 1; continue
+        full = np.concatenate([read_audio(VOICES / f) for f in files])
+        pieces, info = align_pcm(full, 24000, [l["t"] for l in sc["lines"]], sc["lang"]) if len(files) > 1 else ([full], "1 phrase")
+        if pieces is None:
+            print(f"[realign] {sid} : voix Gemini retirée ({info})", flush=True)
+            entry.pop("gm", None); ko += 1
+        else:
+            new = [line_file("gm2", sc["lang"], l["voice"], l["t"]) for l in sc["lines"]]
+            save_pieces(pieces, 24000, new)
+            entry["gm"] = new; entry["gmOk"] = True; ok += 1
+            print(f"[realign] {sid} : OK ({info})", flush=True)
+        save_index(index)
+    print(f"Redécoupe : {ok} extraits alignés, {ko} retirés (ils gardent la voix open source).")
+    return ok
+
+
+def save_pieces(pieces, rate, files):
+    with tempfile.TemporaryDirectory() as tmp:
+        for pc, f in zip(pieces, files):
+            wav = Path(tmp) / "line.wav"
+            write_wav(wav, pc, rate)
+            to_mp3(wav, VOICES / f)
+
+
 def tts_bodies(sc):
     speakers = list(dict.fromkeys(l["s"] for l in sc["lines"] if l["s"]))
     multi = len(speakers) == 2
@@ -247,7 +370,10 @@ def gemini_script(key, model, sc):
         raise err
     part = next(p for p in res["candidates"][0]["content"]["parts"] if p.get("inlineData"))
     pcm, rate = decode_audio(part)
-    return (split_pcm(pcm, rate, [l["t"] for l in sc["lines"]]) if len(sc["lines"]) > 1 else [pcm]), rate
+    if len(sc["lines"]) == 1:
+        return [pcm], rate, "1 phrase"
+    pieces, info = align_pcm(pcm, rate, [l["t"] for l in sc["lines"]], sc["lang"])
+    return pieces, rate, info
 
 
 def run_gemini(manifest, index, max_scripts):
@@ -264,14 +390,14 @@ def run_gemini(manifest, index, max_scripts):
         speakers = {l["s"] for l in sc["lines"] if l["s"]}
         if len(speakers) > 2:
             continue
-        files = [line_file("gm", sc["lang"], l["voice"], l["t"]) for l in sc["lines"]]
+        files = [line_file("gm2", sc["lang"], l["voice"], l["t"]) for l in sc["lines"]]
         entry = index.setdefault(sc["id"], {})
-        if entry.get("gm") == files and all((VOICES / f).exists() for f in files):
-            continue
+        if entry.get("gm") or entry.get("gmTried") == files[0]:
+            continue  # déjà fait, ou déjà tenté sans alignement fiable
         if done:
             time.sleep(21)  # limite gratuite : ~3 requêtes par minute
         try:
-            pieces, rate = gemini_script(key, model, sc)
+            pieces, rate, info = gemini_script(key, model, sc)
         except QuotaError as e:
             print(f"Quota atteint, on reprendra demain. ({e})")
             break
@@ -281,14 +407,15 @@ def run_gemini(manifest, index, max_scripts):
             if failures >= 2:
                 break
             continue
-        with tempfile.TemporaryDirectory() as tmp:
-            for pc, f in zip(pieces, files):
-                wav = Path(tmp) / "line.wav"
-                write_wav(wav, pc, rate)
-                to_mp3(wav, VOICES / f)
-        entry["gm"] = files
         done += 1
-        print(f"[gemini] {sc['id']} ({len(files)} phrases)", flush=True)
+        if pieces is None:
+            entry["gmTried"] = files[0]
+            print(f"[gemini] {sc['id']} : non gardé ({info})", flush=True)
+            save_index(index)
+            continue
+        save_pieces(pieces, rate, files)
+        entry["gm"] = files; entry["gmOk"] = True
+        print(f"[gemini] {sc['id']} ({len(files)} phrases, {info})", flush=True)
         save_index(index)
     return done
 
@@ -300,7 +427,7 @@ def save_index(index):
 def prune_files(index):
     used = {f for v in index.values() for k in ("os", "gm") for f in v.get(k, [])}
     removed = 0
-    for sub in ("os", "gm"):
+    for sub in ("os", "gm", "gm2"):
         for f in (VOICES / sub).glob("*.mp3") if (VOICES / sub).exists() else []:
             if f"{sub}/{f.name}" not in used:
                 f.unlink(); removed += 1
@@ -310,7 +437,7 @@ def prune_files(index):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--engine", choices=["opensource", "gemini"], required=True)
+    ap.add_argument("--engine", choices=["opensource", "gemini", "realign"], required=True)
     ap.add_argument("--max", type=int, default=9)
     args = ap.parse_args()
     manifest = load_json(MANIFEST, {"scripts": []})
@@ -318,7 +445,8 @@ def main():
     # On retire les extraits qui n'existent plus
     ids = {s["id"] for s in manifest["scripts"]}
     index = {k: v for k, v in index.items() if k in ids}
-    n = run_opensource(manifest, index) if args.engine == "opensource" else run_gemini(manifest, index, args.max)
+    n = (run_opensource(manifest, index) if args.engine == "opensource"
+         else realign(manifest, index) if args.engine == "realign" else run_gemini(manifest, index, args.max))
     save_index(index)
     prune_files(index)
     gm = sum(1 for v in index.values() if v.get("gm"))

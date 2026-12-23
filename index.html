@@ -6763,7 +6763,8 @@ Règles :
       const e = id && REPO_VOICES[id];
       if (!e) return null;
       // Séquence coupée à la durée : on garde les premiers fichiers
-      if (Array.isArray(e.gm) && e.gm.length >= p.lines.length) return { files: e.gm.slice(0, p.lines.length), src: 'gm' };
+      // Voix Gemini seulement si leur découpe a été vérifiée mot à mot (sinon décalage avec le texte)
+      if (e.gmOk && Array.isArray(e.gm) && e.gm.length >= p.lines.length) return { files: e.gm.slice(0, p.lines.length), src: 'gm' };
       if (Array.isArray(e.os) && e.os.length >= p.lines.length) return { files: e.os.slice(0, p.lines.length), src: 'os' };
       return null;
     }
@@ -7247,7 +7248,7 @@ Règles :
       const hasKey = !!getGeminiKey();
       const on = appState.settings.geminiVoices !== false;
       const total = ALL_SHADOWING_SCRIPTS.length;
-      const gmReady = REPO_VOICES ? Object.values(REPO_VOICES).filter(v => v.gm && v.gm.length).length : 0;
+      const gmReady = REPO_VOICES ? Object.values(REPO_VOICES).filter(v => v.gmOk && v.gm && v.gm.length).length : 0;
       const osReady = REPO_VOICES ? Object.values(REPO_VOICES).filter(v => v.os && v.os.length).length : 0;
       const mb = (ttsCacheBytes() / (1024 * 1024)).toFixed(1);
       const frBest = bestDeviceVoices('fr-FR')[0];

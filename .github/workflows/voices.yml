@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       engine:
-        description: 'opensource ou gemini'
+        description: 'opensource, gemini ou realign'
         default: 'opensource'
         required: true
 
@@ -71,7 +71,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && pip install -q numpy
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && pip install -q numpy faster-whisper
       - name: Génération (quota gratuit du jour)
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -85,6 +85,32 @@ jobs:
           git add voices
           git diff --cached --quiet && exit 0
           git commit -q -m "Voix Gemini du jour"
+          git pull -q --rebase origin main
+          git push -q origin HEAD:main
+          gh api -X POST repos/${{ github.repository }}/pages/builds || true
+
+  # Redécoupe des voix Gemini déjà rangées : Whisper repère chaque mot pour couper au bon endroit
+  realign:
+    if: github.event_name == 'workflow_dispatch' && inputs.engine == 'realign'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && pip install -q numpy faster-whisper
+      - name: Redécoupe
+        run: python tools/gen_voices.py --engine realign
+      - name: Publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "anitche-voix[bot]"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A voices
+          git diff --cached --quiet && exit 0
+          git commit -q -m "Voix Gemini redécoupées avec Whisper"
           git pull -q --rebase origin main
           git push -q origin HEAD:main
           gh api -X POST repos/${{ github.repository }}/pages/builds || true

@@ -837,6 +837,7 @@
   <script src="packs3.js"></script>
   <script src="packs4.js"></script>
   <script src="packs5.js"></script>
+  <script src="packs6.js"></script>
   <script>
     // Copie propre du document capturée AVANT tout rendu dynamique (sert aux archives HTML des versions)
     const PRISTINE_HTML = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
@@ -2481,6 +2482,31 @@
       }));
     })();
 
+    // Pack v1.17 (packs6.js) : vocabulaire du quotidien (maison, santé, ville, relations et tech)
+    (function mergeEverydayPack() {
+      const P = window.ANITCHE_PACK6;
+      if (!P) return;
+      const langCode = (l) => (l === 'en' ? 'en-US' : 'fr-FR');
+      (P.sequences || []).forEach(sq => ['fr', 'en'].forEach(l => {
+        const v = sq[l];
+        if (!v) return;
+        const toLine = sq.dialogue ? (a) => ({ s: a[0], t: a[1], f: a[2] || '' }) : (a) => ({ t: a[0], f: a[1] || '' });
+        SHADOWING_SCRIPTS.push({
+          id: `${sq.id}-${l}`, type: sq.type, category: sq.type, difficulty: sq.diff, lang: langCode(l),
+          title: v.title, source: ORIGINAL_SRC + ' — vocabulaire du quotidien', rate: 1, lines: v.lines.map(toLine)
+        });
+      }));
+      (P.debates || []).forEach(d => ['fr', 'en'].forEach(l => DEBATE_TOPICS.push({
+        topic: d[l], category: d.cat, difficulty: d.diff, proHint: d.pro, conHint: d.con, lang: langCode(l)
+      })));
+      (P.interviews || []).forEach(q => ['fr', 'en'].forEach(l => INTERVIEW_QUESTIONS.push({
+        category: q.cat, difficulty: q.diff, question: q[l].q, structure: q.structure, followUps: q[l].fu, lang: langCode(l)
+      })));
+      (P.zero || []).forEach(z => ['fr', 'en'].forEach(l => ZERO_FILLER_TOPICS.push({
+        topic: z[l], category: z.cat, hint: z.hint, lang: langCode(l)
+      })));
+    })();
+
     // Rôle de l'utilisateur dans une scène à plusieurs voix (« Toi » / « You », sinon le 2e personnage)
     const SELF_ROLE = /^(toi|you)$/i;
     function speakersOf(sc) { return [...new Set((sc.lines || []).map(l => l.s).filter(Boolean))]; }
@@ -2523,7 +2549,7 @@
       customTopics: [], // { id, mode, difficulty, text, hint, category }
       completedTrailSteps: [],
       history: [], // { id, date, mode, topic, difficulty, durationSec, ratings, notes, extraInfo }
-      activeVersionId: 'ver-v1-16',
+      activeVersionId: 'ver-v1-17',
       versions: [],
       topicSeen: {},
       cards: { states: {}, daily: { date: '', newCount: 0, reviews: 0 } },
@@ -2886,6 +2912,21 @@
       };
     }
 
+    const V117_CHANGELOG = [
+      'Vocabulaire du quotidien (lot 1) : 12 séquences de shadowing en FR et EN (restaurant, bricolage, courses, pharmacie, sport, médecin, chemin, aéroport, road trip, téléphone, fête, service client)',
+      '24 sujets Zero Filler, 12 débats et 8 questions d’interview sur la maison, la santé, la ville, les voyages, les relations et la tech'
+    ];
+
+    function buildBuiltinV117Version(snapshot) {
+      return {
+        id: 'ver-v1-17', tag: 'v1.17', name: 'Vocabulaire du quotidien', status: 'active', locked: true,
+        createdAt: '2026-12-28T12:00:00.000Z', changelog: [...V117_CHANGELOG],
+        modules: ['Shadowing', 'Débat', 'Interview', 'Zero Filler', 'Phrases à trou', 'Cartes', 'Leçon', 'Parcours', 'Progression', 'FR / EN', 'Coach IA', 'Voix Gemini', 'Jeu de rôle', 'Voix open source', 'Séquences longues', 'Thèmes', 'Quotidien'],
+        snapshot: snapshot || JSON.parse(JSON.stringify(buildBaselineV1Version().snapshot)),
+        htmlArchive: null
+      };
+    }
+
     function buildBuiltinVersions() {
       const v10 = buildBaselineV1Version();
       v10.status = 'archived';
@@ -2919,7 +2960,9 @@
       v114.status = 'archived';
       const v115 = buildBuiltinV115Version();
       v115.status = 'archived';
-      return [buildBuiltinV116Version(), v115, v114, v113, v112, v111, v110, v19, v18, v17, v16, v15, v14, v13, v12, v11, v10];
+      const v116 = buildBuiltinV116Version();
+      v116.status = 'archived';
+      return [buildBuiltinV117Version(), v116, v115, v114, v113, v112, v111, v110, v19, v18, v17, v16, v15, v14, v13, v12, v11, v10];
     }
 
     let appState = loadState();
@@ -2982,7 +3025,7 @@
         if (!raw) {
           const fresh = JSON.parse(JSON.stringify(defaultState));
           fresh.versions = buildBuiltinVersions();
-          fresh.activeVersionId = 'ver-v1-16';
+          fresh.activeVersionId = 'ver-v1-17';
           return fresh;
         }
         const parsed = JSON.parse(raw);
@@ -3011,7 +3054,8 @@
         const needsV114 = !versions.some(v => v.id === 'ver-v1-14');
         const needsV115 = !versions.some(v => v.id === 'ver-v1-15');
         const needsV116 = !versions.some(v => v.id === 'ver-v1-16');
-        if (needsV116 || needsV115 || needsV114 || needsV113 || needsV112 || needsV11 || needsV12 || needsV13 || needsV14 || needsV15 || needsV16 || needsV17 || needsV18 || needsV19 || needsV110 || needsV111) {
+        const needsV117 = !versions.some(v => v.id === 'ver-v1-17');
+        if (needsV117 || needsV116 || needsV115 || needsV114 || needsV113 || needsV112 || needsV11 || needsV12 || needsV13 || needsV14 || needsV15 || needsV16 || needsV17 || needsV18 || needsV19 || needsV110 || needsV111) {
           const migrationSnapshot = {
             settings: { ...defaultState.settings, ...(parsed.settings || {}) },
             fillerWords: Array.isArray(parsed.fillerWords) ? [...parsed.fillerWords] : [...DEFAULT_FILLERS],
@@ -3097,8 +3141,13 @@
             v115.status = 'archived';
             versions.unshift(v115);
           }
-          if (needsV116) versions.unshift(buildBuiltinV116Version(migrationSnapshot));
-          activeId = 'ver-v1-16';
+          if (needsV116) {
+            const v116 = buildBuiltinV116Version(JSON.parse(JSON.stringify(migrationSnapshot)));
+            v116.status = 'archived';
+            versions.unshift(v116);
+          }
+          if (needsV117) versions.unshift(buildBuiltinV117Version(migrationSnapshot));
+          activeId = 'ver-v1-17';
         }
 
         return {
@@ -6828,7 +6877,7 @@ Règles :
     /* ----- Choix des voix ----- */
     const GEMINI_VOICES = { male: ['Orus', 'Charon', 'Puck', 'Fenrir'], female: ['Kore', 'Aoede', 'Leda', 'Zephyr'] };
     const NARRATOR_BY_TYPE = { Discours: 'Charon', Classique: 'Charon', Monologue: 'Orus', Flow: 'Fenrir', Récit: 'Puck', Présentation: 'Orus', Conversation: 'Orus', Échauffement: 'Kore', Perso: 'Kore' };
-    const FEMALE_SPEAKERS = /^(tata|auntie|maman|mum|mom|conseill|adviser|vendeuse|recrut|rh$|hr$|abena|ama$|directrice|director$|la |madame|ms|mrs)/i;
+    const FEMALE_SPEAKERS = /^(tata|auntie|maman|mum|mom|conseill|adviser|vendeuse|recrut|rh$|hr$|abena|ama$|directrice|director$|pharmacienne|agente|passante|la |madame|ms|mrs)/i;
     const SELF_SPEAKERS = /^(toi|you|moi|me)$/i;
     const TYPE_STYLE = {
       Discours: 'like a great orator giving a speech, with conviction and pauses',
@@ -8481,7 +8530,7 @@ Règles :
             customTopics: Array.isArray(parsed.customTopics) ? parsed.customTopics : [],
             completedTrailSteps: Array.isArray(parsed.completedTrailSteps) ? parsed.completedTrailSteps : [],
             history: Array.isArray(parsed.history) ? parsed.history : [],
-            activeVersionId: parsed.activeVersionId || 'ver-v1-16',
+            activeVersionId: parsed.activeVersionId || 'ver-v1-17',
             topicSeen: parsed.topicSeen && typeof parsed.topicSeen === 'object' ? parsed.topicSeen : {},
             versions: Array.isArray(parsed.versions) && parsed.versions.length ? parsed.versions : buildBuiltinVersions()
           };
@@ -8515,7 +8564,7 @@ Règles :
 
       appState = JSON.parse(JSON.stringify(defaultState));
       appState.versions = buildBuiltinVersions();
-      appState.activeVersionId = 'ver-v1-16';
+      appState.activeVersionId = 'ver-v1-17';
       saveState();
       resetConfirmArmed = false;
       btn.textContent = "Réinitialiser";

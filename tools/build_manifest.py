@@ -27,7 +27,7 @@ finally:
 # Ordre de génération Gemini : séquences longues d'abord (une requête = beaucoup de phrases), anglais d'abord
 def key(s):
     t = TYPE_ORDER.index(s['type']) if s['type'] in TYPE_ORDER else 99
-    return (0 if s['id'].startswith('l-') else 1, 0 if s['lang'] == 'en' else 1, t, s['id'])
+    return (0 if s['id'].startswith(('l-', 'q-')) else 1, 0 if s['lang'] == 'en' else 1, t, s['id'])
 scripts.sort(key=key)
 (ROOT / 'voices' / 'manifest.json').write_text(json.dumps({'version': 1, 'scripts': scripts}, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
 print(len(scripts), 'séquences,', sum(len(s['lines']) for s in scripts), 'phrases')

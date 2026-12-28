@@ -37,8 +37,8 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng ffmpeg
       - name: Modèles de voix (Kokoro, Piper)
         run: |
-          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
-          pip install -q "kokoro>=0.9" soundfile numpy "piper-tts==1.2.0"
+          pip install -q "torch==2.6.0" --index-url https://download.pytorch.org/whl/cpu  # versions récentes : torch.jit.script retiré, casse curated-transformers
+          pip install -q "kokoro==0.9.4" soundfile numpy "piper-tts==1.2.0"
           mkdir -p .voice-models
           base=https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR
           for v in tom/medium siwis/medium upmc/medium; do
